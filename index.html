@@ -3,6 +3,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#059669" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="SIMDESA Bendo" />
   <title>SIMDESA - Sistem Informasi Pelayanan Kantor Desa Bendo</title>
   <!-- Google Fonts: Inter & Times/Serif fallback for formal letters -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -266,12 +270,119 @@
     let currentUser = null;
     let activeTab = 'beranda';
     let autoSyncIntervalId = null;
+    let deferredInstallPrompt = null;
+    let driveFileIndexMap = {}; // Peta relativePath -> fileId / thumbnailUrl dari GAS Drive
     const AUTO_SYNC_INTERVAL_MS = 10 * 60 * 1000; // 10 menit
     let syncStatus = {
       state: 'idle', // 'idle' | 'syncing' | 'online' | 'offline' | 'error'
       message: 'Menyiapkan koneksi Cloud...',
       lastSync: null
     };
+
+    /*************************************************************************
+     * 2B. PWA INSTALLABLE SUPPORT (DYNAMIC MANIFEST & SERVICE WORKER)
+     *************************************************************************/
+    function initPwaInstallSupport() {
+      try {
+        const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#059669"/><path fill="#ffffff" d="M256 96L96 192v32h320v-32L256 96zm-112 160v128h48V256h-48zm88 0v128h48V256h-48zm88 0v128h48V256h-48zM80 416v32h352v-32H80z"/></svg>`;
+        const iconDataUri = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(iconSvg);
+
+        const appleIcon = document.createElement('link');
+        appleIcon.rel = 'apple-touch-icon';
+        appleIcon.href = iconDataUri;
+        document.head.appendChild(appleIcon);
+
+        const manifestObj = {
+          name: 'SIMDESA - Sistem Informasi Pelayanan Kantor Desa Bendo',
+          short_name: 'SIMDESA Bendo',
+          description: 'Sistem Informasi Pelayanan Kependudukan & Persuratan Desa Bendo',
+          start_url: window.location.href,
+          scope: './',
+          display: 'standalone',
+          background_color: '#f8fafc',
+          theme_color: '#059669',
+          icons: [
+            { src: iconDataUri, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
+            { src: iconDataUri, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
+          ]
+        };
+        const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+        const manifestLink = document.createElement('link');
+        manifestLink.rel = 'manifest';
+        manifestLink.href = URL.createObjectURL(manifestBlob);
+        document.head.appendChild(manifestLink);
+
+        if ('serviceWorker' in navigator && (window.location.protocol === 'https:' || window.location.hostname === 'localhost')) {
+          const swCode = `
+            self.addEventListener('install', (e) => { self.skipWaiting(); });
+            self.addEventListener('activate', (e) => { e.waitUntil(self.clients.claim()); });
+            self.addEventListener('fetch', (e) => {
+              if (e.request.method !== 'GET') return;
+              e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+            });
+          `;
+          const swBlob = new Blob([swCode], { type: 'application/javascript' });
+          navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+        }
+      } catch (err) {
+        console.warn('Inisialisasi PWA manifest/SW dilewati:', err);
+      }
+    }
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      renderApp();
+    });
+
+    window.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      showToast('Aplikasi SIMDESA Bendo berhasil diinstal ke perangkat Anda!', 'success');
+      renderApp();
+    });
+
+    async function triggerInstallPwaApp() {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        const choice = await deferredInstallPrompt.userChoice;
+        if (choice && choice.outcome === 'accepted') {
+          deferredInstallPrompt = null;
+        }
+        renderApp();
+        return;
+      }
+      const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+      const html = `
+        <div class="p-5 border-b border-slate-200 flex items-center justify-between">
+          <h3 class="text-base font-extrabold text-slate-900"><i class="fa-solid fa-mobile-screen-button text-emerald-600 mr-1.5"></i> Cara Instal Aplikasi SIMDESA Bendo</h3>
+          <button type="button" onclick="closeGlobalModal()" class="p-2 rounded-xl text-slate-400 hover:bg-slate-100"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="p-5 space-y-3 text-xs text-slate-700 leading-relaxed">
+          ${isIos ? `
+            <p class="font-bold text-slate-900">Untuk Pengguna iPhone / iPad (Safari):</p>
+            <ol class="list-decimal pl-5 space-y-1.5">
+              <li>Buka aplikasi ini langsung melalui browser <strong>Safari</strong> (bukan di dalam frame preview).</li>
+              <li>Ketuk tombol <strong>Bagikan / Share</strong> (ikon kotak dengan panah ke atas) di bagian bawah layar.</li>
+              <li>Gulir ke bawah dan pilih <strong>Tambah ke Layar Utama (Add to Home Screen)</strong>.</li>
+            </ol>
+          ` : `
+            <p class="font-bold text-slate-900">Untuk Pengguna Android / Windows / Mac (Chrome / Edge):</p>
+            <ol class="list-decimal pl-5 space-y-1.5">
+              <li>Pastikan aplikasi dibuka pada tab browser utama (<strong>HTTPS</strong>).</li>
+              <li>Ketuk menu browser (ikon <strong>titik tiga ⋮</strong> di pojok kanan atas).</li>
+              <li>Pilih <strong>Instal aplikasi (Install app)</strong> atau <strong>Tambahkan ke layar utama</strong>.</li>
+            </ol>
+          `}
+          <div class="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900">
+            <strong>Catatan:</strong> Jika Anda sedang membuka halaman ini di dalam jendela pratinjau/iframe editor, buka tautan langsung aplikasi terlebih dahulu agar tombol instalasi otomatis aktif.
+          </div>
+          <div class="pt-2 flex justify-end">
+            <button type="button" onclick="closeGlobalModal()" class="px-4 py-2 rounded-xl bg-emerald-600 text-white font-bold">Mengerti</button>
+          </div>
+        </div>
+      `;
+      openGlobalModal(html);
+    }
 
     // State UI sementara per modul
     let uiState = {
@@ -809,13 +920,40 @@
       return row['FOTO INDIVIDU'] || row['FOTO'] || '';
     }
 
-    // Cache & Resolver untuk Relative Path Google Drive (misal: FOTO_INDIVIDU/352311...jpg atau FOTO_RUMAH/352311...jpg)
-    const driveRelativePathCache = {};
-    const driveRelativePathInflight = {};
+    function normalizeDriveRelativePath(val, folderType = 'FOTO_INDIVIDU', fallbackKey = '') {
+      if (!val || typeof val !== 'string') return '';
+      let clean = val.trim().replace(/\\/g, '/');
+      if (!clean) return '';
 
-    function normalizeDriveRelativePath(rawPath) {
-      if (!rawPath || typeof rawPath !== 'string') return '';
-      return rawPath.trim().replace(/\\/g, '/').replace(/^\/+/, '');
+      // Jika sudah format path relatif standar
+      if (/^(FOTO_INDIVIDU|FOTO_RUMAH|BERKAS_PENDUKUNG)\//i.test(clean)) {
+        const parts = clean.split('/');
+        return `${parts[0].toUpperCase()}/${parts.slice(1).join('/')}`;
+      }
+
+      // Jika hanya nama file (misal: "3523110101850001.jpg")
+      if (!clean.startsWith('http://') && !clean.startsWith('https://') && !clean.startsWith('data:')) {
+        const fileNameOnly = clean.split('/').pop();
+        return `${folderType}/${fileNameOnly}`;
+      }
+
+      // Jika berupa URL Google Drive/base64 saat upload baru, kembalikan path standar jika fallbackKey tersedia
+      if (fallbackKey) {
+        return `${folderType}/${fallbackKey}.jpg`;
+      }
+      return clean;
+    }
+
+    function registerDriveFileMapping(rawVal, resolvedUrl) {
+      if (!rawVal || !resolvedUrl) return;
+      const cleanKey = String(rawVal).trim().replace(/\\/g, '/');
+      driveFileIndexMap[cleanKey] = resolvedUrl;
+      driveFileIndexMap[cleanKey.toLowerCase()] = resolvedUrl;
+      const baseName = cleanKey.split('/').pop();
+      if (baseName) {
+        driveFileIndexMap[baseName] = resolvedUrl;
+        driveFileIndexMap[baseName.toLowerCase()] = resolvedUrl;
+      }
     }
 
     function resolveDriveImageUrl(val, fallbackType = 'user') {
@@ -823,15 +961,23 @@
       const fallbackHouse = 'https://placehold.co/400x260/e2e8f0/475569?text=FOTO+RUMAH';
       const fallback = fallbackType === 'house' ? fallbackHouse : fallbackUser;
       if (!val || typeof val !== 'string') return fallback;
-      const clean = val.trim();
-      if (!clean || clean === '-' || clean.toLowerCase() === 'null' || clean.toLowerCase() === 'undefined') return fallback;
+      const clean = val.trim().replace(/\\/g, '/');
+      if (!clean) return fallback;
 
-      // 1. Jika sudah berupa data URI base64 (saat baru jepret / mode demo)
+      // 1. Jika data URI (pratinjau lokal sementara)
       if (clean.startsWith('data:image/')) {
         return clean;
       }
 
-      // 2. Jika berupa URL HTTP/HTTPS
+      // 2. Cek apakah path relatif sudah terindeks dari Google Drive backend
+      const mapped = driveFileIndexMap[clean] || driveFileIndexMap[clean.toLowerCase()];
+      if (mapped) return mapped;
+      const baseName = clean.split('/').pop();
+      if (baseName && (driveFileIndexMap[baseName] || driveFileIndexMap[baseName.toLowerCase()])) {
+        return driveFileIndexMap[baseName] || driveFileIndexMap[baseName.toLowerCase()];
+      }
+
+      // 3. Jika URL penuh (termasuk Google Drive view/open/uc/thumbnail)
       if (clean.startsWith('http://') || clean.startsWith('https://')) {
         const matchId = clean.match(/[-\w]{25,}/);
         if (clean.includes('drive.google.com') && matchId) {
@@ -840,63 +986,15 @@
         return clean;
       }
 
-      // 3. Jika berupa Relative Path di Google Drive (misal: FOTO_INDIVIDU/xxx.jpg atau FOTO_RUMAH/xxx.jpg)
-      const relPath = normalizeDriveRelativePath(clean);
-      if (driveRelativePathCache[relPath]) {
-        return driveRelativePathCache[relPath];
-      }
-
-      // Jika dalam mode REAL, picu pemuatan asinkron dari Google Apps Script (getFileBase64 / resolvePath)
-      if (appData && appData.config && appData.config.modeAplikasi === 'REAL') {
-        requestDriveFileByRelativePath(relPath);
-        return `https://placehold.co/300x300/ecfdf5/047857?text=${encodeURIComponent('Memuat: ' + (relPath.split('/').pop() || 'Foto'))}`;
-      }
-
-      return `https://placehold.co/300x300/ecfdf5/047857?text=${encodeURIComponent(relPath.split('/').pop() || 'DRIVE_FILE')}`;
-    }
-
-    async function requestDriveFileByRelativePath(relPath) {
-      if (!relPath || driveRelativePathCache[relPath] || driveRelativePathInflight[relPath]) return;
-      driveRelativePathInflight[relPath] = true;
+      // 4. Jika berupa path relatif spreadsheet (misal: FOTO_INDIVIDU/352311...jpg atau FOTO_RUMAH/352311...jpg)
       const gasUrl = (appData && appData.config && appData.config.gasWebAppUrl) || DEFAULT_GAS_WEB_APP_URL;
-
-      try {
-        let res = null;
-        try {
-          const r = await fetch(`${gasUrl}?action=getFile&path=${encodeURIComponent(relPath)}&t=${Date.now()}`);
-          res = await r.json();
-        } catch (e1) {
-          res = await postToGasDirect({ action: 'getFile', path: relPath, relativePath: relPath });
-        }
-
-        let resolvedUrl = '';
-        if (res) {
-          if (res.base64Data) {
-            const mime = res.mimeType || 'image/jpeg';
-            resolvedUrl = res.base64Data.startsWith('data:') ? res.base64Data : `data:${mime};base64,${res.base64Data}`;
-          } else if (res.dataUrl) {
-            resolvedUrl = res.dataUrl;
-          } else if (res.fileId) {
-            resolvedUrl = `https://drive.google.com/thumbnail?id=${res.fileId}&sz=w600`;
-          } else if (res.url && String(res.url).startsWith('http')) {
-            const matchId = String(res.url).match(/[-\w]{25,}/);
-            resolvedUrl = (String(res.url).includes('drive.google.com') && matchId)
-              ? `https://drive.google.com/thumbnail?id=${matchId[0]}&sz=w600`
-              : res.url;
-          }
-        }
-
-        if (resolvedUrl) {
-          driveRelativePathCache[relPath] = resolvedUrl;
-          document.querySelectorAll(`img[data-drive-path="${CSS.escape(relPath)}"]`).forEach(img => {
-            img.src = resolvedUrl;
-          });
-        }
-      } catch (err) {
-        console.warn('Gagal memuat file Drive dari relativePath:', relPath, err);
-      } finally {
-        delete driveRelativePathInflight[relPath];
+      const folderId = (appData && appData.config && appData.config.driveMainFolderId) || DEFAULT_DRIVE_MAIN_FOLDER_ID;
+      if (gasUrl) {
+        const sep = gasUrl.includes('?') ? '&' : '?';
+        return `${gasUrl}${sep}action=getFile&path=${encodeURIComponent(clean)}&folderId=${encodeURIComponent(folderId)}`;
       }
+
+      return `https://placehold.co/300x300/ecfdf5/047857?text=${encodeURIComponent(baseName || 'DRIVE_FILE')}`;
     }
 
     // Normalisasi 1 baris penduduk agar seluruh 55 kolom lengkap & sinkron FOTO / FOTO INDIVIDU
@@ -918,6 +1016,10 @@
       const fotoInd = rawRow['FOTO INDIVIDU'] || rawRow['FOTO'] || '';
       row['FOTO'] = fotoInd;
       row['FOTO INDIVIDU'] = fotoInd;
+      if (rawRow['FOTO_URL']) row['FOTO_URL'] = String(rawRow['FOTO_URL']);
+      if (rawRow['FOTO_RUMAH_URL']) row['FOTO_RUMAH_URL'] = String(rawRow['FOTO_RUMAH_URL']);
+      if (fotoInd && rawRow['FOTO_URL']) registerDriveFileMapping(fotoInd, rawRow['FOTO_URL']);
+      if (row['FOTO RUMAH'] && rawRow['FOTO_RUMAH_URL']) registerDriveFileMapping(row['FOTO RUMAH'], rawRow['FOTO_RUMAH_URL']);
 
       // Normalisasi Jenis Kelamin (L / LAKI-LAKI vs P / PEREMPUAN)
       if (row['JENIS KELAMIN']) {
@@ -1193,6 +1295,26 @@
       if (res && (res.status === 'success' || res.data)) {
         const d = res.data || res;
 
+        // Indeks peta file Drive jika dikirimkan oleh Code.gs (driveFiles / fileIndex)
+        const rawDriveFiles = d.driveFiles || d.fileIndex || res.driveFiles || {};
+        if (rawDriveFiles && typeof rawDriveFiles === 'object') {
+          if (Array.isArray(rawDriveFiles)) {
+            rawDriveFiles.forEach(item => {
+              const p = item.path || item.relativePath || item.name;
+              const u = item.url || item.thumbnailUrl || (item.id ? `https://drive.google.com/thumbnail?id=${item.id}&sz=w600` : '');
+              if (p && u) registerDriveFileMapping(p, u);
+            });
+          } else {
+            Object.keys(rawDriveFiles).forEach(k => {
+              const val = rawDriveFiles[k];
+              const u = typeof val === 'string'
+                ? (val.startsWith('http') ? resolveDriveImageUrl(val) : `https://drive.google.com/thumbnail?id=${val}&sz=w600`)
+                : (val && (val.url || (val.id ? `https://drive.google.com/thumbnail?id=${val.id}&sz=w600` : '')));
+              if (u) registerDriveFileMapping(k, u);
+            });
+          }
+        }
+
         // Mapping langsung seluruh key dari Code.gs
         const rawAktif = d.pendudukAktif || d.penduduk || [];
         if (Array.isArray(rawAktif)) {
@@ -1303,8 +1425,20 @@
         saveLocalCache();
         return { status: 'aborted_empty_protection' };
       }
-      // Pastikan sinkron FOTO dan FOTO INDIVIDU
-      const payloadPenduduk = appData.pendudukAktif.map((r, idx) => normalizePendudukRow(r, idx + 1));
+      // Pastikan kolom FOTO, FOTO RUMAH, dan FILE_PENDUKUNG ditulis dalam format path relatif standar
+      const payloadPenduduk = appData.pendudukAktif.map((r, idx) => {
+        const norm = normalizePendudukRow(r, idx + 1);
+        const nikClean = String(norm['NIK'] || '').trim();
+        const kkClean = String(norm['KK'] || '').trim();
+        if (norm['FOTO']) {
+          norm['FOTO'] = normalizeDriveRelativePath(norm['FOTO'], 'FOTO_INDIVIDU', nikClean);
+          norm['FOTO INDIVIDU'] = norm['FOTO'];
+        }
+        if (norm['FOTO RUMAH']) {
+          norm['FOTO RUMAH'] = normalizeDriveRelativePath(norm['FOTO RUMAH'], 'FOTO_RUMAH', kkClean);
+        }
+        return norm;
+      });
       return await sendToGasBackend({
         action: 'fullSync',
         tabs: {
@@ -1315,14 +1449,14 @@
       }, silent);
     }
 
-    // Upload File/Foto ke Google Drive via Code.gs (Selalu menyimpan relativePath standar di Spreadsheet)
+    // Upload File/Foto ke Google Drive via Code.gs & kembalikan path standar untuk Spreadsheet
     async function uploadFileToDriveGas(folderType, fileName, base64Data, mimeType = 'image/jpeg') {
-      const standardRelPath = normalizeDriveRelativePath(`${folderType}/${fileName}`);
+      const standardPath = `${folderType}/${fileName}`;
       if (appData.config.modeAplikasi === 'DEMO') {
-        driveRelativePathCache[standardRelPath] = base64Data;
+        registerDriveFileMapping(standardPath, base64Data);
         return {
           status: 'success',
-          relativePath: standardRelPath,
+          relativePath: standardPath,
           url: base64Data
         };
       }
@@ -1335,22 +1469,27 @@
         mimeType
       }, true);
 
-      const savedRelPath = normalizeDriveRelativePath((res && res.relativePath) ? res.relativePath : standardRelPath);
-      // Simpan pratinjau lokal sementara agar langsung muncul tanpa menunggu fetch ulang
-      if (base64Data && base64Data.startsWith('data:')) {
-        driveRelativePathCache[savedRelPath] = base64Data;
-      }
+      const finalRelPath = (res && res.relativePath && !String(res.relativePath).startsWith('http'))
+        ? res.relativePath
+        : standardPath;
 
-      if (res && (res.relativePath || res.status === 'success')) {
+      const previewUrl = (res && res.fileId)
+        ? `https://drive.google.com/thumbnail?id=${res.fileId}&sz=w600`
+        : ((res && res.url && res.url.startsWith('http')) ? resolveDriveImageUrl(res.url) : base64Data);
+
+      registerDriveFileMapping(finalRelPath, previewUrl);
+      registerDriveFileMapping(standardPath, previewUrl);
+
+      if (res && (res.relativePath || res.fileId || res.status === 'success')) {
         return {
           status: 'success',
-          relativePath: savedRelPath,
-          url: base64Data.startsWith('data:') ? base64Data : resolveDriveImageUrl(savedRelPath, folderType === 'FOTO_RUMAH' ? 'house' : 'user')
+          relativePath: finalRelPath,
+          url: previewUrl
         };
       }
       return {
         status: 'fallback',
-        relativePath: standardRelPath,
+        relativePath: standardPath,
         url: base64Data
       };
     }
@@ -1612,7 +1751,7 @@ function renderLoginView() {
         <div class="relative z-10 flex items-center justify-between gap-3 flex-wrap">
           <div class="flex items-center gap-3">
             ${cfg.logoDesa
-              ? `<img src="${escapeHtml(resolveDriveImageUrl(cfg.logoDesa))}" data-drive-path="${escapeHtml(normalizeDriveRelativePath(cfg.logoDesa))}" alt="Logo Desa" class="w-12 h-12 rounded-2xl object-cover bg-white p-1 shadow-md" />`
+              ? `<img src="${escapeHtml(resolveDriveImageUrl(cfg.logoDesa))}" alt="Logo Desa" class="w-12 h-12 rounded-2xl object-cover bg-white p-1 shadow-md" />`
               : `<div class="w-12 h-12 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center text-xl font-extrabold shadow-md">
                   <i class="fa-solid fa-landmark text-emerald-300"></i>
                 </div>`
@@ -1665,11 +1804,16 @@ function renderLoginView() {
                     </span>`
                   : `<span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
                       <i class="fa-solid fa-flask"></i> MODE DEMO SIMULASI
-                    </span>`
+                  </span>`
                 }
-                <button type="button" onclick="loadFromGasBackend(true)" class="text-xs font-semibold text-slate-600 hover:text-emerald-700 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 transition">
-                  <i class="fa-solid fa-arrows-rotate"></i> Sinkron Akun Cloud
-                </button>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" onclick="triggerInstallPwaApp()" class="text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg transition">
+                    <i class="fa-solid fa-download"></i> Instal Aplikasi
+                  </button>
+                  <button type="button" onclick="loadFromGasBackend(true)" class="text-xs font-semibold text-slate-600 hover:text-emerald-700 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 transition">
+                    <i class="fa-solid fa-arrows-rotate"></i> Sinkron Cloud
+                  </button>
+                </div>
               </div>
 
               <h2 class="text-2xl font-extrabold text-slate-900 mb-1">Masuk ke Workspace</h2>
@@ -1830,8 +1974,7 @@ function renderLoginView() {
       const menus = getVisibleMenus();
       const pendingSuratCount = filterByUserScope(appData.permohonanSurat).filter(p => p.status !== 'Selesai / Terbit').length;
       const pendingVerifCount = canUserVerifyPenduduk() ? appData.antreanVerifikasiPenduduk.length : 0;
-      const rawUserPhoto = currentUser.foto || `FOTO_INDIVIDU/${currentUser.nik}.jpg`;
-      const userPhoto = resolveDriveImageUrl(rawUserPhoto, 'user');
+      const userPhoto = resolveDriveImageUrl(currentUser.foto || `FOTO_INDIVIDU/${currentUser.nik}.jpg`, 'user');
       const isTopbar = cfg.navMode === 'topbar';
 
       let activeContentHtml = '';
@@ -1876,6 +2019,13 @@ function renderLoginView() {
           <div class="flex items-center gap-2 sm:gap-3">
             <div id="headerSyncBadge" class="hidden md:block">${renderSyncBadgeInner()}</div>
 
+            <!-- Tombol Instal Aplikasi (PWA) -->
+            <button type="button" onclick="triggerInstallPwaApp()" title="Instal Aplikasi ke HP / Komputer"
+              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 hover:bg-emerald-600 hover:text-white text-xs font-bold transition">
+              <i class="fa-solid fa-download"></i>
+              <span class="hidden sm:inline">Instal App</span>
+            </button>
+
             <!-- Tombol Sync Manual -->
             <button type="button" onclick="loadFromGasBackend(true)" title="Tarik Data Terbaru dari Google Sheets"
               class="p-2.5 rounded-xl border border-slate-200 text-slate-600 hover:text-emerald-700 hover:border-emerald-300 hover:bg-emerald-50 transition">
@@ -1898,7 +2048,7 @@ function renderLoginView() {
 
             <!-- Profil User -->
             <button type="button" onclick="switchTab('profil_saya')" class="flex items-center gap-2.5 pl-2 pr-3 py-1.5 rounded-xl border border-slate-200 hover:border-emerald-400 hover:bg-slate-50 transition">
-              <img src="${escapeHtml(userPhoto)}" data-drive-path="${escapeHtml(normalizeDriveRelativePath(rawUserPhoto))}" alt="Foto Profil" class="w-8 h-8 rounded-lg object-cover bg-slate-200" onerror="this.src='https://placehold.co/100x100/e2e8f0/475569?text=USER'" />
+              <img src="${escapeHtml(userPhoto)}" alt="Foto Profil" class="w-8 h-8 rounded-lg object-cover bg-slate-200" onerror="this.src='https://placehold.co/100x100/e2e8f0/475569?text=USER'" />
               <div class="text-left hidden md:block max-w-[140px]">
                 <div class="text-xs font-bold text-slate-800 truncate">${escapeHtml(currentUser.nama)}</div>
                 <div class="text-[10px] font-semibold text-emerald-700 truncate">${escapeHtml(currentUser.jabatan || currentUser.role)}</div>
@@ -2231,7 +2381,7 @@ function renderLoginView() {
             <div>
               <label class="block text-xs font-bold text-slate-700 mb-1">Tanggal Publikasi</label>
               <input id="infoTanggal" type="date" required value="${escapeHtml(existing ? existing.tanggal : new Date().toISOString().slice(0, 10))}"
-                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm" />
+                class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
             </div>
             <div class="flex items-end pb-2">
               <label class="inline-flex items-center gap-2 cursor-pointer text-sm font-semibold text-slate-700">
@@ -2385,8 +2535,7 @@ function renderLoginView() {
         }
       } else {
         tbody.innerHTML = pageItems.map(r => {
-          const rawFoto = getIndividuPhotoRaw(r);
-          const fotoUrl = resolveDriveImageUrl(rawFoto, 'user');
+          const fotoUrl = resolveDriveImageUrl(getIndividuPhotoRaw(r), 'user');
           const umur = getEffectiveUmur(r);
           const jkNorm = normalizeJenisKelamin(r['JENIS KELAMIN']);
           const jkLabel = jkNorm === 'LAKI-LAKI' ? 'L' : (jkNorm === 'PEREMPUAN' ? 'P' : '-');
@@ -2395,7 +2544,7 @@ function renderLoginView() {
               <td class="px-3 py-3 text-xs font-mono text-slate-500">${escapeHtml(r['No Urut'] || '-')}<div class="text-[10px] text-emerald-700 font-bold">${escapeHtml(r['NO'])}</div></td>
               <td class="px-3 py-3">
                 <div class="flex items-center gap-2.5">
-                  <img src="${escapeHtml(fotoUrl)}" data-drive-path="${escapeHtml(normalizeDriveRelativePath(rawFoto))}" alt="Foto" class="w-9 h-9 rounded-xl object-cover bg-slate-200 shrink-0 border border-slate-200" onerror="this.src='https://placehold.co/100x100/e2e8f0/475569?text=FOTO'" />
+                  <img src="${escapeHtml(fotoUrl)}" alt="Foto" class="w-9 h-9 rounded-xl object-cover bg-slate-200 shrink-0 border border-slate-200" onerror="this.src='https://placehold.co/100x100/e2e8f0/475569?text=FOTO'" />
                   <div class="min-w-0">
                     <div class="text-xs sm:text-sm font-bold text-slate-900 truncate">${escapeHtml(r['NAMA'])}</div>
                     <div class="text-[11px] font-mono text-slate-500">NIK: ${escapeHtml(r['NIK'])}</div>
@@ -2439,8 +2588,7 @@ function renderLoginView() {
 
         if (mobileCards) {
           mobileCards.innerHTML = pageItems.map(r => {
-            const rawFoto = getIndividuPhotoRaw(r);
-            const fotoUrl = resolveDriveImageUrl(rawFoto, 'user');
+            const fotoUrl = resolveDriveImageUrl(getIndividuPhotoRaw(r), 'user');
             const umur = getEffectiveUmur(r);
             const jkNorm = normalizeJenisKelamin(r['JENIS KELAMIN']);
             const jkLabel = jkNorm === 'LAKI-LAKI' ? 'Laki-laki' : (jkNorm === 'PEREMPUAN' ? 'Perempuan' : '-');
@@ -2455,7 +2603,7 @@ function renderLoginView() {
                 <!-- Header Kartu: Foto, Nama, NIK & Status -->
                 <div class="flex items-start justify-between gap-3">
                   <div class="flex items-center gap-3 min-w-0">
-                    <img src="${escapeHtml(fotoUrl)}" data-drive-path="${escapeHtml(normalizeDriveRelativePath(rawFoto))}" alt="Foto" class="w-12 h-12 rounded-2xl object-cover bg-slate-100 shrink-0 border border-slate-200 shadow-2xs" onerror="this.src='https://placehold.co/100x100/e2e8f0/475569?text=FOTO'" />
+                    <img src="${escapeHtml(fotoUrl)}" alt="Foto" class="w-12 h-12 rounded-2xl object-cover bg-slate-100 shrink-0 border border-slate-200 shadow-2xs" onerror="this.src='https://placehold.co/100x100/e2e8f0/475569?text=FOTO'" />
                     <div class="min-w-0">
                       <div class="flex items-center gap-1.5 flex-wrap">
                         <span class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">#${escapeHtml(r['No Urut'] || '-')}</span>
@@ -2671,10 +2819,8 @@ function renderLoginView() {
       const r = pool.find(item => String(item['NIK']) === String(nik));
       if (!r) return;
 
-      const rawFotoInd = getIndividuPhotoRaw(r);
-      const rawFotoRumah = r['FOTO RUMAH'] || '';
-      const fotoIndividu = resolveDriveImageUrl(rawFotoInd, 'user');
-      const fotoRumah = resolveDriveImageUrl(rawFotoRumah, 'house');
+      const fotoIndividu = resolveDriveImageUrl(getIndividuPhotoRaw(r), 'user');
+      const fotoRumah = resolveDriveImageUrl(r['FOTO RUMAH'], 'house');
       const gps = (r['KOORDINAT_GPS'] || '').trim();
       const filesPendukung = (r['FILE_PENDUKUNG'] || '').split(';').map(s => s.trim()).filter(Boolean);
 
@@ -2691,13 +2837,12 @@ function renderLoginView() {
           <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div class="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 text-center">
               <div class="text-xs font-bold text-slate-600 mb-2">Foto Individu</div>
-              <img src="${escapeHtml(fotoIndividu)}" data-drive-path="${escapeHtml(normalizeDriveRelativePath(rawFotoInd))}" alt="Foto Individu" class="w-36 h-36 mx-auto rounded-2xl object-cover border border-slate-300 bg-white" />
-              <div class="text-[10px] text-slate-400 mt-1.5 truncate">${escapeHtml(rawFotoInd || 'Belum ada foto')}</div>
+              <img src="${escapeHtml(fotoIndividu)}" alt="Foto Individu" class="w-36 h-36 mx-auto rounded-2xl object-cover border border-slate-300 bg-white" />
+              <div class="text-[10px] text-slate-400 mt-1.5 truncate">${escapeHtml(getIndividuPhotoRaw(r) || 'Belum ada foto')}</div>
             </div>
             <div class="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 text-center">
               <div class="text-xs font-bold text-slate-600 mb-2">Foto Rumah & GPS</div>
-              <img src="${escapeHtml(fotoRumah)}" data-drive-path="${escapeHtml(normalizeDriveRelativePath(rawFotoRumah))}" alt="Foto Rumah" class="w-full h-36 mx-auto rounded-2xl object-cover border border-slate-300 bg-white" />
-              <div class="text-[10px] text-slate-400 mt-1 truncate">${escapeHtml(rawFotoRumah || 'Belum ada foto rumah')}</div>
+              <img src="${escapeHtml(fotoRumah)}" alt="Foto Rumah" class="w-full h-36 mx-auto rounded-2xl object-cover border border-slate-300 bg-white" />
               <div class="mt-2 flex items-center justify-center gap-2">
                 ${gps ? `
                   <a href="https://www.google.com/maps?q=${encodeURIComponent(gps)}" target="_blank" rel="noopener"
@@ -3176,14 +3321,20 @@ function renderLoginView() {
     let activeMediaStream = null;
     function openLiveCameraModal(targetType) {
       // targetType: 'FOTO_INDIVIDU' | 'FOTO_RUMAH'
+      const facingMode = targetType === 'FOTO_RUMAH' ? 'environment' : 'user';
+      const titleText = targetType === 'FOTO_RUMAH'
+        ? 'Kamera Live Foto Rumah & Auto-Lock GPS'
+        : 'Kamera Live Foto Individu (Auto-Focus)';
+
       const html = `
         <div class="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-900 text-white">
-          <h3 class="text-sm font-extrabold"><i class="fa-solid fa-camera mr-2 text-emerald-400"></i> Kamera Live Auto-Focus (${targetType === 'FOTO_RUMAH' ? 'Foto Rumah & Lock GPS' : 'Foto Individu'})</h3>
+          <h3 class="text-sm font-extrabold"><i class="fa-solid fa-camera mr-2 text-emerald-400"></i> ${titleText}</h3>
           <button type="button" onclick="stopLiveCamera(); closeGlobalModal();" class="p-1.5 rounded-lg hover:bg-slate-800"><i class="fa-solid fa-xmark"></i></button>
         </div>
         <div class="p-4 bg-slate-950 flex flex-col items-center">
-          <video id="webrtcVideoPreview" autoplay playsinline class="w-full max-h-[60vh] rounded-xl bg-black object-contain"></video>
-          <div class="mt-4 flex items-center gap-3">
+          <div id="webrtcCameraStatus" class="text-xs text-emerald-300 mb-2">Mengaktifkan kamera perangkat...</div>
+          <video id="webrtcVideoPreview" autoplay playsinline muted class="w-full max-h-[60vh] rounded-xl bg-black object-contain"></video>
+          <div class="mt-4 flex flex-wrap items-center justify-center gap-3">
             <button type="button" onclick="captureLiveCameraPhoto('${targetType}')" class="px-6 py-3 rounded-xl bg-emerald-600 text-white font-bold text-sm hover:bg-emerald-500 shadow-lg flex items-center gap-2">
               <i class="fa-solid fa-camera-retro"></i> Jepret & Unggah ke Drive
             </button>
@@ -3193,17 +3344,47 @@ function renderLoginView() {
       `;
       openGlobalModal(html);
 
-      if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-        navigator.mediaDevices.getUserMedia({ video: { facingMode: targetType === 'FOTO_RUMAH' ? 'environment' : 'user' } })
-          .then(stream => {
-            activeMediaStream = stream;
-            const video = document.getElementById('webrtcVideoPreview');
-            if (video) video.srcObject = stream;
-          })
-          .catch(() => {
-            showToast('Kamera tidak tersedia atau izin ditolak. Gunakan tombol unggah file.', 'warning');
-          });
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        const stEl = document.getElementById('webrtcCameraStatus');
+        if (stEl) stEl.textContent = 'Browser tidak mendukung kamera WebRTC. Gunakan tombol Kamera HP atau Pilih File.';
+        showToast('Kamera Live tidak didukung browser ini. Gunakan tombol Kamera HP.', 'warning');
+        return;
       }
+
+      const startStream = (constraints) => navigator.mediaDevices.getUserMedia(constraints);
+
+      startStream({
+        video: {
+          facingMode: { ideal: facingMode },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+          advanced: [{ focusMode: 'continuous' }]
+        },
+        audio: false
+      })
+        .catch(() => startStream({ video: { facingMode: facingMode }, audio: false }))
+        .catch(() => startStream({ video: true, audio: false }))
+        .then(stream => {
+          activeMediaStream = stream;
+          const track = stream.getVideoTracks()[0];
+          if (track && typeof track.applyConstraints === 'function') {
+            track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
+          }
+          const video = document.getElementById('webrtcVideoPreview');
+          const stEl = document.getElementById('webrtcCameraStatus');
+          if (video) {
+            video.srcObject = stream;
+            video.onloadedmetadata = () => {
+              video.play().catch(() => {});
+              if (stEl) stEl.textContent = 'Kamera siap! Arahkan objek lalu klik Jepret & Unggah ke Drive.';
+            };
+          }
+        })
+        .catch(() => {
+          const stEl = document.getElementById('webrtcCameraStatus');
+          if (stEl) stEl.textContent = 'Izin kamera ditolak atau kamera tidak terdeteksi. Silakan gunakan tombol Kamera HP.';
+          showToast('Izin kamera ditolak/tidak tersedia. Gunakan tombol Kamera HP atau Pilih File.', 'warning');
+        });
     }
 
     function stopLiveCamera() {
@@ -3215,7 +3396,10 @@ function renderLoginView() {
 
     async function captureLiveCameraPhoto(targetType) {
       const video = document.getElementById('webrtcVideoPreview');
-      if (!video || !video.videoWidth) return;
+      if (!video || !video.videoWidth) {
+        showToast('Kamera belum siap mengambil gambar. Tunggu sebentar atau gunakan Kamera HP.', 'warning');
+        return;
+      }
       const canvas = document.createElement('canvas');
       const maxW = 800;
       const scale = video.videoWidth > maxW ? maxW / video.videoWidth : 1;
@@ -3246,32 +3430,27 @@ function renderLoginView() {
       const nik = (document.getElementById('f_NIK')?.value || formDraft55['NIK'] || 'TEMP_' + Date.now()).trim();
       const kk = (document.getElementById('f_KK')?.value || formDraft55['KK'] || 'KK_' + Date.now()).trim();
       const fileName = targetType === 'FOTO_RUMAH' ? `${kk}.jpg` : `${nik}.jpg`;
+      const pathForSheet = `${targetType}/${fileName}`;
 
-      showToast(`Mengunggah ${fileName} ke Google Drive (${targetType})...`, 'info');
+      showToast(`Mengunggah ${pathForSheet} ke Google Drive...`, 'info');
       const up = await uploadFileToDriveGas(targetType, fileName, base64Data, 'image/jpeg');
-      const relPath = normalizeDriveRelativePath(up.relativePath || `${targetType}/${fileName}`);
+      const finalPath = normalizeDriveRelativePath(up.relativePath || pathForSheet, targetType, targetType === 'FOTO_RUMAH' ? kk : nik);
 
       if (targetType === 'FOTO_RUMAH') {
-        formDraft55['FOTO RUMAH'] = relPath;
+        formDraft55['FOTO RUMAH'] = finalPath;
         const inp = document.getElementById('f_FOTO_RUMAH');
-        if (inp) inp.value = relPath;
+        if (inp) inp.value = finalPath;
         const prev = document.getElementById('previewFotoRumahImg');
-        if (prev) {
-          prev.setAttribute('data-drive-path', relPath);
-          prev.src = up.url || base64Data;
-        }
+        if (prev) prev.src = up.url || base64Data;
       } else {
-        formDraft55['FOTO'] = relPath;
-        formDraft55['FOTO INDIVIDU'] = relPath;
+        formDraft55['FOTO'] = finalPath;
+        formDraft55['FOTO INDIVIDU'] = finalPath;
         const inp = document.getElementById('f_FOTO');
-        if (inp) inp.value = relPath;
+        if (inp) inp.value = finalPath;
         const prev = document.getElementById('previewFotoIndividuImg');
-        if (prev) {
-          prev.setAttribute('data-drive-path', relPath);
-          prev.src = up.url || base64Data;
-        }
+        if (prev) prev.src = up.url || base64Data;
       }
-      showToast(`Foto berhasil tersimpan di Drive: ${relPath}`, 'success');
+      showToast(`Foto berhasil tersimpan (Path Sheet: ${finalPath})`, 'success');
     }
 
     async function handleUploadBerkasPendukung(event) {
@@ -3617,7 +3796,7 @@ function renderLoginView() {
                   <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <!-- Foto Individu -->
                     <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50 flex flex-col sm:flex-row items-center gap-4">
-                      <img id="previewFotoIndividuImg" src="${escapeHtml(resolveDriveImageUrl(getIndividuPhotoRaw(d), 'user'))}" data-drive-path="${escapeHtml(normalizeDriveRelativePath(getIndividuPhotoRaw(d)))}" class="w-24 h-24 rounded-xl object-cover border border-slate-300 bg-white shrink-0" />
+                      <img id="previewFotoIndividuImg" src="${escapeHtml(resolveDriveImageUrl(getIndividuPhotoRaw(d), 'user'))}" class="w-24 h-24 rounded-xl object-cover border border-slate-300 bg-white shrink-0" onerror="this.src='https://placehold.co/200x200/e2e8f0/475569?text=FOTO+WARGA'" />
                       <div class="flex-1 w-full space-y-2">
                         <div class="text-xs font-bold text-slate-800">Foto Individu ({NIK}.jpg)</div>
                         <input id="f_FOTO" type="text" readonly value="${escapeHtml(getIndividuPhotoRaw(d))}" placeholder="FOTO_INDIVIDU/..." class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-mono" />
@@ -3625,6 +3804,10 @@ function renderLoginView() {
                           <button type="button" onclick="openLiveCameraModal('FOTO_INDIVIDU')" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">
                             <i class="fa-solid fa-camera"></i> Kamera Live
                           </button>
+                          <label class="cursor-pointer px-3 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-bold hover:bg-sky-700">
+                            <i class="fa-solid fa-mobile-screen-button"></i> Kamera HP
+                            <input type="file" accept="image/*" capture="user" onchange="handleFileInputPendudukPhoto(event, 'FOTO_INDIVIDU')" class="hidden" />
+                          </label>
                           <label class="cursor-pointer px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-100">
                             <i class="fa-solid fa-upload"></i> Pilih File
                             <input type="file" accept="image/*" onchange="handleFileInputPendudukPhoto(event, 'FOTO_INDIVIDU')" class="hidden" />
@@ -3744,14 +3927,18 @@ function renderLoginView() {
               <!-- Dokumentasi Foto Rumah (Sinkron 1 KK) -->
               <div class="pt-4 border-t border-slate-100">
                 <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50 flex flex-col sm:flex-row items-center gap-4 max-w-2xl">
-                  <img id="previewFotoRumahImg" src="${escapeHtml(resolveDriveImageUrl(d['FOTO RUMAH'], 'house'))}" data-drive-path="${escapeHtml(normalizeDriveRelativePath(d['FOTO RUMAH']))}" class="w-full sm:w-44 h-28 rounded-xl object-cover border border-slate-300 bg-white shrink-0" />
+                  <img id="previewFotoRumahImg" src="${escapeHtml(resolveDriveImageUrl(d['FOTO RUMAH'], 'house'))}" class="w-full sm:w-44 h-28 rounded-xl object-cover border border-slate-300 bg-white shrink-0" onerror="this.src='https://placehold.co/400x260/e2e8f0/475569?text=FOTO+RUMAH'" />
                   <div class="flex-1 w-full space-y-2">
                     <div class="text-xs font-bold text-slate-800">Foto Rumah ({NO_KK}.jpg + Auto-Lock GPS)</div>
                     <input id="f_FOTO_RUMAH" type="text" readonly value="${escapeHtml(d['FOTO RUMAH'])}" placeholder="FOTO_RUMAH/..." class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-mono" />
                     <div class="flex flex-wrap gap-2">
                       <button type="button" onclick="openLiveCameraModal('FOTO_RUMAH')" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">
-                        <i class="fa-solid fa-camera"></i> Kamera + Lock GPS
+                        <i class="fa-solid fa-camera"></i> Kamera Live + GPS
                       </button>
+                      <label class="cursor-pointer px-3 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-bold hover:bg-sky-700">
+                        <i class="fa-solid fa-mobile-screen-button"></i> Kamera HP + GPS
+                        <input type="file" accept="image/*" capture="environment" onchange="handleFileInputPendudukPhoto(event, 'FOTO_RUMAH')" class="hidden" />
+                      </label>
                       <label class="cursor-pointer px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-100">
                         <i class="fa-solid fa-upload"></i> Pilih File
                         <input type="file" accept="image/*" onchange="handleFileInputPendudukPhoto(event, 'FOTO_RUMAH')" class="hidden" />
@@ -6230,7 +6417,7 @@ function renderLoginView() {
               return `
                 <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex flex-col items-center text-center relative">
                   <span class="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-extrabold mb-3">${escapeHtml(s.kategori)}</span>
-                  <img src="${escapeHtml(photoUrl)}" data-drive-path="${escapeHtml(normalizeDriveRelativePath(rawPhoto))}" alt="Foto Pengurus" class="w-20 h-20 rounded-2xl object-cover border border-slate-200 mb-3 bg-slate-100" onerror="this.src='https://placehold.co/150x150/e2e8f0/475569?text=PENGURUS'" />
+                  <img src="${escapeHtml(photoUrl)}" alt="Foto Pengurus" class="w-20 h-20 rounded-2xl object-cover border border-slate-200 mb-3 bg-slate-100" onerror="this.src='https://placehold.co/150x150/e2e8f0/475569?text=PENGURUS'" />
                   <h3 class="text-sm font-extrabold text-slate-900">${escapeHtml(s.nama)}</h3>
                   <div class="text-xs font-semibold text-emerald-700 mt-0.5">${escapeHtml(s.jabatan)}</div>
                   <div class="text-[11px] font-mono text-slate-400 mt-1">NIK: ${escapeHtml(s.nik || '-')}</div>
@@ -6420,13 +6607,12 @@ function renderLoginView() {
      * 18. MODUL PROFIL SAYA (SINKRON FOTO {NIK}.jpg KE USERS, STRUKTUR & DB)
      *************************************************************************/
     function renderProfilSayaView() {
-      const rawUserPhoto = currentUser.foto || `FOTO_INDIVIDU/${currentUser.nik}.jpg`;
-      const userPhoto = resolveDriveImageUrl(rawUserPhoto, 'user');
+      const userPhoto = resolveDriveImageUrl(currentUser.foto || `FOTO_INDIVIDU/${currentUser.nik}.jpg`, 'user');
       return `
         <div class="max-w-4xl mx-auto space-y-6">
           <div class="bg-white rounded-2xl p-6 border border-slate-200 shadow-xs flex flex-col sm:flex-row items-center gap-6">
             <div class="relative">
-              <img src="${escapeHtml(userPhoto)}" data-drive-path="${escapeHtml(normalizeDriveRelativePath(rawUserPhoto))}" alt="Foto Profil" class="w-28 h-28 rounded-2xl object-cover border-2 border-emerald-500 bg-slate-100" />
+              <img src="${escapeHtml(userPhoto)}" alt="Foto Profil" class="w-28 h-28 rounded-2xl object-cover border-2 border-emerald-500 bg-slate-100" />
               <label class="mt-2 block text-center cursor-pointer px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">
                 <i class="fa-solid fa-camera mr-1"></i> Ganti Foto
                 <input type="file" accept="image/*" onchange="uploadFotoProfilSaya(event)" class="hidden" />
@@ -7381,6 +7567,7 @@ function renderLoginView() {
     // Bootstrapping Cloud-First pada saat halaman pertama kali dimuat
     window.addEventListener('DOMContentLoaded', () => {
       try {
+        initPwaInstallSupport();
         loadLocalCache();
         applyDynamicPrintPageCss();
         renderApp();
