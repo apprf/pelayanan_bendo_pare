@@ -132,6 +132,71 @@
     const SHEET_DB_ACTIVE = 'PENDATAAN 2023';
     const LOCAL_STORAGE_KEY = 'SIMDESA_BENDO_CLOUD_CACHE_V1';
     const OFFLINE_QUEUE_KEY = 'SIMDESA_BENDO_OFFLINE_QUEUE_V1';
+    const SESSION_STORAGE_KEY = 'SIMDESA_BENDO_AUTH_SESSION_V1';
+    const SESSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000; // 7 x 24 Jam (604.800.000 ms)
+    let lastActivityWriteTs = 0;
+
+    function saveUserSession(userObj) {
+      if (!userObj) return;
+      try {
+        localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({
+          userId: userObj.id || userObj.username,
+          username: userObj.username,
+          userSnapshot: userObj,
+          lastActivity: Date.now()
+        }));
+      } catch (e) {
+        console.warn('Gagal menyimpan sesi login:', e);
+      }
+    }
+
+    function refreshUserSessionActivity() {
+      if (!currentUser) return;
+      const now = Date.now();
+      // Batasi penulisan ke localStorage maksimal 1x setiap 30 detik agar performa tetap ringan
+      if (now - lastActivityWriteTs < 30000) return;
+      lastActivityWriteTs = now;
+      saveUserSession(currentUser);
+    }
+
+    function restoreUserSessionIfValid() {
+      try {
+        const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (!parsed || !parsed.lastActivity) return null;
+
+        const elapsed = Date.now() - Number(parsed.lastActivity);
+        if (elapsed > SESSION_MAX_AGE_MS) {
+          // Sesi sudah kedaluwarsa (> 7x24 jam tanpa aktivitas)
+          localStorage.removeItem(SESSION_STORAGE_KEY);
+          return null;
+        }
+
+        // Cocokkan dengan data user terbaru dari appData.users jika ada
+        const matchedUser = (appData.users || []).find(u =>
+          (parsed.userId && String(u.id) === String(parsed.userId)) ||
+          (parsed.username && String(u.username).toLowerCase() === String(parsed.username).toLowerCase())
+        ) || parsed.userSnapshot;
+
+        if (matchedUser) {
+          saveUserSession(matchedUser); // Perbarui stempel waktu aktivitas terakhir
+          return matchedUser;
+        }
+      } catch (e) {
+        console.warn('Gagal memulihkan sesi:', e);
+      }
+      return null;
+    }
+
+    function clearUserSession() {
+      localStorage.removeItem(SESSION_STORAGE_KEY);
+    }
+
+    // Pantau aktivitas pengguna (klik, sentuh, ketik) untuk memperpanjang masa aktif 7x24 jam
+    ['click', 'keydown', 'touchstart', 'scroll'].forEach(evtName => {
+      window.addEventListener(evtName, refreshUserSessionActivity, { passive: true });
+    });
 
     // 55 KOLOM PERSIS URUTAN A - BC SESUAI Code.gs
     const KOLOM_55_PENDUDUK = [
@@ -476,9 +541,9 @@
           gradientClass: 'from-emerald-900 via-teal-800 to-slate-900',
           accentColor: '#059669',
           welcomeTitle: 'Selamat Datang di SIMDESA Bendo',
-          welcomeSubtitle: 'Sistem Informasi Pelayanan Administrasi Kependudukan & Persuratan Digital Terintegrasi Cloud.',
+          welcomeSubtitle: 'Sistem Informasi Kependudukan Desa Bendo.',
           bannerImage: '',
-          footerNote: 'Berbasis Data Tunggal Desa'
+          footerNote: ''
         },
         pengumumanDesa: [
           {
@@ -1049,7 +1114,15 @@
       try {
         localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(appData));
       } catch (e) {
-        console.warn('Cache LocalStorage penuh:', e);
+        console.warn('Cache LocalStorage penuh, dialihkan ke IndexedDB:', e);
+        try {
+          localStorage.removeItem(LOCAL_STORAGE_KEY);
+        } catch (_) {}
+      }
+      if (typeof simpanCacheBesarKeIndexedDb === 'function') {
+        simpanCacheBesarKeIndexedDb(LOCAL_STORAGE_KEY, appData).catch(err => {
+          console.warn('Gagal menyimpan cache ke IndexedDB:', err);
+        });
       }
     }
 
@@ -1088,7 +1161,90 @@
       }
       return false;
     }
+    
+    function terapkanParsedCacheKeAppData(parsed) {
+      if (!parsed || typeof parsed !== 'object') return false;
+      appData = {
+        ...appData,
+        ...parsed,
+        config: {
+          ...getDefaultConfig(),
+          ...(parsed.config || {}),
+          loginTheme: {
+            ...getDefaultConfig().loginTheme,
+            ...((parsed.config && parsed.config.loginTheme) || {})
+          },
+          kertasSurat: {
+            ...getDefaultConfig().kertasSurat,
+            ...((parsed.config && parsed.config.kertasSurat) || {})
+          },
+          customOptions: {
+            ...DEFAULT_MASTER_OPTIONS,
+            ...((parsed.config && parsed.config.customOptions) || {})
+          }
+        }
+      };
+      if (!appData.config.gasWebAppUrl) appData.config.gasWebAppUrl = DEFAULT_GAS_WEB_APP_URL;
+      if (!appData.config.driveMainFolderId) appData.config.driveMainFolderId = DEFAULT_DRIVE_MAIN_FOLDER_ID;
+      return true;
+    }
 
+    async function hydrateCacheDariIndexedDb() {
+      if (typeof muatCacheBesarDariIndexedDb !== 'function') return false;
+      try {
+        const cached = await muatCacheBesarDariIndexedDb(LOCAL_STORAGE_KEY);
+        if (!cached || typeof cached !== 'object') return false;
+        const ok = terapkanParsedCacheKeAppData(cached);
+        if (ok) {
+          if (typeof syncActiveUserWithLoadedUsers === 'function') {
+            syncActiveUserWithLoadedUsers();
+          }
+          if (typeof renderApp === 'function') {
+            renderApp();
+          }
+        }
+        return ok;
+      } catch (e) {
+        console.warn('Gagal memuat cache dari IndexedDB:', e);
+        return false;
+      }
+    }
+        
+    function simdesaOpenCacheDb() {
+      return new Promise((resolve, reject) => {
+        if (!('indexedDB' in window)) return reject(new Error('IndexedDB tidak didukung'));
+        const req = indexedDB.open('SIMDESA_CACHE_DB_V1', 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains('cache')) {
+            db.createObjectStore('cache');
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+async function simpanCacheBesarKeIndexedDb(key, value) {
+  const db = await simdesaOpenCacheDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('cache', 'readwrite');
+    tx.objectStore('cache').put(value, key);
+    tx.oncomplete = () => resolve(true);
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function muatCacheBesarDariIndexedDb(key) {
+  const db = await simdesaOpenCacheDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('cache', 'readonly');
+    const req = tx.objectStore('cache').get(key);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}    
+    
     function enqueueOfflineAction(payload) {
       try {
         const q = JSON.parse(localStorage.getItem(OFFLINE_QUEUE_KEY) || '[]');
@@ -1295,6 +1451,22 @@
       if (res && (res.status === 'success' || res.data)) {
         const d = res.data || res;
 
+      if (d.photoUrlMap && typeof d.photoUrlMap === 'object') {
+        Object.entries(d.photoUrlMap).forEach(([k, v]) => {
+         if (typeof registerDriveFileMapping === 'function') {
+           registerDriveFileMapping(k, v);
+         } else {
+           driveFileIndexMap[k] = v;
+           driveFileIndexMap[k.toLowerCase()] = v;
+           const fname = k.split('/').pop();
+           if (fname) {
+             driveFileIndexMap[fname] = v;
+             driveFileIndexMap[fname.toLowerCase()] = v;
+           }
+         }
+       });
+      }
+        
         // Indeks peta file Drive jika dikirimkan oleh Code.gs (driveFiles / fileIndex)
         const rawDriveFiles = d.driveFiles || d.fileIndex || res.driveFiles || {};
         if (rawDriveFiles && typeof rawDriveFiles === 'object') {
@@ -1735,6 +1907,16 @@
   if (!user) return false;
   return user.role === 'admin_lengkap' || user.canManageStruktur === true;
 }
+    
+    // =========================================================================
+    // POIN 2: CEK HAK AKSES INPUT 55 KOLOM UNTUK TOMBOL EDIT MASTER PENDUDUK
+    // =========================================================================
+    function canUserAksesInput55Kolom() {
+      if (!currentUser) return false;
+      if (currentUser.role === 'admin_lengkap') return true;
+      const menus = Array.isArray(currentUser.allowedMenus) ? currentUser.allowedMenus : [];
+      return menus.includes('input_penduduk');
+    }
 
 function renderLoginView() {
   const cfg = appData.config || getDefaultConfig();
@@ -1909,6 +2091,7 @@ function renderLoginView() {
         return;
       }
       currentUser = found;
+      saveUserSession(found);
       activeTab = (found.allowedMenus && found.allowedMenus.length) ? found.allowedMenus[0] : 'beranda';
       startAutoSyncScheduler();
       if (appData.config.modeAplikasi === 'REAL') {
@@ -1923,6 +2106,7 @@ function renderLoginView() {
       const found = appData.users.find(u => u.username === username);
       if (found) {
         currentUser = found;
+        saveUserSession(found);
         activeTab = 'beranda';
         startAutoSyncScheduler();
         showToast(`Masuk sebagai simulasi: ${found.nama}`, 'info');
@@ -1940,6 +2124,7 @@ function renderLoginView() {
     function logoutUser() {
       stopAutoSyncScheduler();
       stopGpsWatch();
+      clearUserSession();
       currentUser = null;
       renderApp();
     }
@@ -2186,14 +2371,6 @@ function renderLoginView() {
               <p class="text-sm text-emerald-100 leading-relaxed">
                 Selamat bertugas di Sistem Informasi Pelayanan Kantor Desa ${escapeHtml(appData.config.namaDesa)}. Seluruh data penduduk 55 kolom dan layanan surat menyurat terhubung langsung ke Google Sheets & Drive.
               </p>
-            </div>
-            <div class="flex flex-wrap gap-3 shrink-0">
-              <button type="button" onclick="prepareNewInputPenduduk()" class="px-4 py-3 rounded-xl bg-white text-emerald-900 font-bold text-xs sm:text-sm shadow hover:bg-emerald-50 transition inline-flex items-center gap-2">
-                <i class="fa-solid fa-user-plus"></i> Input Penduduk 55 Kolom
-              </button>
-              <button type="button" onclick="switchTab('persuratan')" class="px-4 py-3 rounded-xl bg-emerald-500/30 border border-white/30 text-white font-bold text-xs sm:text-sm hover:bg-emerald-500/40 transition inline-flex items-center gap-2">
-                <i class="fa-solid fa-file-signature"></i> Permohonan & Terbit Surat
-              </button>
             </div>
           </div>
 
@@ -2522,6 +2699,7 @@ function renderLoginView() {
       if (uiState.masterPage > totalPages) uiState.masterPage = totalPages;
       const start = (uiState.masterPage - 1) * perPage;
       const pageItems = filtered.slice(start, start + perPage);
+      const bolehEdit55 = canUserAksesInput55Kolom();
 
       const tbody = document.getElementById('masterPendudukTbody');
       const mobileCards = document.getElementById('masterPendudukMobileCards');
@@ -2571,10 +2749,17 @@ function renderLoginView() {
                     <i class="fa-solid fa-print"></i> KK
                   </button>
                   ${uiState.masterSubTab === 'aktif' ? `
-                    <button type="button" onclick="editPendudukByNik('${escapeHtml(r['NIK'])}')" title="Edit Data 55 Kolom"
-                      class="px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-700 hover:bg-amber-600 hover:text-white text-xs font-bold transition">
-                      <i class="fa-solid fa-pen-to-square"></i> Edit
-                    </button>
+                    ${bolehEdit55 ? `
+                     <button type="button" onclick="editPendudukByNik('${escapeHtml(r['NIK'])}')"
+                       class="px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 text-xs font-bold hover:bg-amber-600 hover:text-white transition">
+                      <i class="fa-solid fa-pen-to-square mr-1"></i> Edit
+                     </button>
+                    ` : `
+                      <button type="button" disabled title="Tidak memiliki hak akses Input 55 Kolom"
+                        class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-400 border border-slate-200 text-xs font-bold cursor-not-allowed opacity-60">
+                        <i class="fa-solid fa-lock mr-1"></i> Edit
+                     </button>
+                     `}
                     <button type="button" onclick="openPisahKKModal('${escapeHtml(r['NIK'])}')" title="Pisah KK (Pecah Keluarga)"
                       class="px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white text-xs font-bold transition">
                       <i class="fa-solid fa-code-branch"></i> Pisah KK
@@ -2652,10 +2837,17 @@ function renderLoginView() {
                     <i class="fa-solid fa-print"></i> Salinan KK
                   </button>
                   ${uiState.masterSubTab === 'aktif' ? `
-                    <button type="button" onclick="editPendudukByNik('${escapeHtml(r['NIK'])}')"
-                      class="py-2.5 px-3 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 hover:bg-amber-600 hover:text-white text-xs font-bold transition flex items-center justify-center gap-1.5">
-                      <i class="fa-solid fa-pen-to-square"></i> Edit 55 Kolom
-                    </button>
+                    ${bolehEdit55 ? `
+                     <button type="button" onclick="editPendudukByNik('${escapeHtml(r['NIK'])}')"
+                       class="px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 text-xs font-bold hover:bg-amber-600 hover:text-white transition">
+                      <i class="fa-solid fa-pen-to-square mr-1"></i> Edit
+                     </button>
+                    ` : `
+                      <button type="button" disabled title="Tidak memiliki hak akses Input 55 Kolom"
+                        class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-400 border border-slate-200 text-xs font-bold cursor-not-allowed opacity-60">
+                        <i class="fa-solid fa-lock mr-1"></i> Edit
+                     </button>
+                     `}
                     <button type="button" onclick="openPisahKKModal('${escapeHtml(r['NIK'])}')"
                       class="py-2.5 px-3 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-600 hover:text-white text-xs font-bold transition flex items-center justify-center gap-1.5">
                       <i class="fa-solid fa-code-branch"></i> Pisah KK
@@ -2713,10 +2905,6 @@ function renderLoginView() {
               <h1 class="text-lg sm:text-xl font-extrabold text-slate-900">Master Data Kependudukan (55 Kolom Standar)</h1>
               <p class="text-xs text-slate-500 mt-0.5">Terhubung langsung dengan Google Sheets tab <strong>${SHEET_DB_ACTIVE}</strong> & folder Google Drive.</p>
             </div>
-            <div class="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2">
-              <button type="button" onclick="prepareNewInputPenduduk()" class="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition inline-flex items-center justify-center gap-1.5 shadow-xs">
-                <i class="fa-solid fa-plus"></i> Input Penduduk Baru
-              </button>
               <label class="w-full sm:w-auto cursor-pointer px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 text-xs font-bold hover:bg-slate-50 transition inline-flex items-center justify-center gap-1.5">
                 <i class="fa-solid fa-file-import text-sky-600"></i> Import CSV (55 Kolom)
                 <input type="file" accept=".csv" onchange="importPendudukCsv(event)" class="hidden" />
@@ -3094,19 +3282,31 @@ function renderLoginView() {
       window.print();
       setTimeout(() => printEl.classList.add('hidden'), 500);
     }
-
+   
     function exportPendudukCsv() {
       const rows = getFilteredMasterPenduduk();
-      const header = KOLOM_55_PENDUDUK.join(',');
-      const lines = rows.map(r => KOLOM_55_PENDUDUK.map(col => `"${String(r[col] || '').replace(/"/g, '""')}"`).join(','));
-      const csvContent = '\uFEFF' + [header, ...lines].join('\n');
+      const sep = ';';
+      const header = KOLOM_55_PENDUDUK.join(sep);
+      const kolomTeksAngka = ['NIK', 'KK', 'NO_KK', 'NO KK', 'NO_HP', 'NO. HP', 'NO_TELP', 'NO TELP'];
+      const lines = rows.map(r =>
+        KOLOM_55_PENDUDUK.map(col => {
+          const valStr = String(r[col] ?? '');
+          const isNomorPanjang = kolomTeksAngka.includes(col) && /^\d{8,}$/.test(valStr.trim());
+          const cellVal = isNomorPanjang ? `="${valStr.replace(/"/g, '""')}"` : `"${valStr.replace(/"/g, '""')}"`;
+          return cellVal;
+        }).join(sep)
+      );
+      const csvContent = `\uFEFFsep=${sep}\r\n` + [header, ...lines].join('\r\n');
       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
+      const tgl = new Date().toISOString().slice(0, 10);
       a.href = url;
-      a.download = `PENDATAAN_DESA_${appData.config.namaDesa}_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.download = `PENDATAAN_DESA_${appData.config.namaDesa}_${tgl}.csv`;
+      document.body.appendChild(a);
       a.click();
-      URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
       showToast(`Berhasil mengekspor ${rows.length} baris ke CSV 55 kolom.`, 'success');
     }
 
@@ -3115,20 +3315,57 @@ function renderLoginView() {
       if (!file) return;
       const reader = new FileReader();
       reader.onload = async function (e) {
-        const text = e.target.result;
-        const lines = text.split(/\r?\n/).filter(l => l.trim());
-        if (lines.length < 2) {
+        const text = e.target.result.replace(/^\uFEFF/, '');
+        const rawLines = text.split(/\r?\n/).filter(l => l.trim());
+        if (rawLines.length < 2) {
           showToast('File CSV kosong atau tidak memiliki baris data.', 'error');
           return;
         }
-        const headers = lines[0].split(',').map(h => h.replace(/^"|"$/g, '').trim());
-        let importedCount = 0;
-        for (let i = 1; i < lines.length; i++) {
-          const cols = lines[i].match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g) || lines[i].split(',');
-          const rawObj = {};
-          headers.forEach((h, idx) => {
-            rawObj[h] = (cols[idx] || '').replace(/^"|"$/g, '').trim();
-          });
+
+        const hasSepDirective = /^sep=(;|,)$/i.test(rawLines[0].trim());
+        const dataLines = hasSepDirective ? rawLines.slice(1) : rawLines;
+        if (dataLines.length < 2) {
+          showToast('File CSV kosong atau tidak memiliki baris data.', 'error');
+          return;
+        }
+
+        const sep = hasSepDirective
+          ? rawLines[0].trim().slice(4)
+          : (dataLines[0].includes(';') && !dataLines[0].includes(',') ? ';' : ',');
+
+        const parseCsvLine = (line, delimiter) => {
+          const result = [];
+          let current = '';
+          let inQuotes = false;
+          for (let i = 0; i < line.length; i++) {
+            const ch = line[i];
+            if (ch === '"') {
+              if (inQuotes && line[i + 1] === '"') {
+                current += '"';
+                i++;
+              } else {
+                inQuotes = !inQuotes;
+              }
+            } else if (ch === delimiter && !inQuotes) {
+              result.push(current.trim());
+              current = '';
+            } else {
+              current += ch;
+            }
+          }
+          result.push(current.trim());
+          return result;
+        };
+
+          const bersihkanSelCsv = (s) => String(s || '').trim().replace(/^="?|"?$/g, '').trim();
+          const headers = parseCsvLine(dataLines[0], sep).map(h => bersihkanSelCsv(h));
+          let importedCount = 0;
+          for (let i = 1; i < dataLines.length; i++) {
+            const cols = parseCsvLine(dataLines[i], sep);
+            const rawObj = {};
+            headers.forEach((h, idx) => {
+              rawObj[h] = bersihkanSelCsv(cols[idx] || '');
+            });
           if (rawObj['NIK'] && rawObj['NAMA']) {
             const existingIdx = appData.pendudukAktif.findIndex(p => String(p['NIK']) === String(rawObj['NIK']));
             const normalized = normalizePendudukRow(rawObj, appData.pendudukAktif.length + 1);
@@ -3137,21 +3374,21 @@ function renderLoginView() {
             importedCount++;
           }
         }
+        showToast(`Berhasil mengimpor ${importedCount} data penduduk dari CSV.`, 'success');
         renderApp();
-        if (importedCount > 0) {
-          await fullSyncPendudukKeGas();
-          showToast(`Berhasil mengimpor ${importedCount} data penduduk & sinkron ke Google Sheets!`, 'success');
-        }
       };
       reader.readAsText(file);
+      event.target.value = '';
     }
-
     /*************************************************************************
      * 11. FORM INPUT & UPDATE PENDUDUK 55 KOLOM (INDIVIDU & MODE 1 KK + GPS + WEBRTC)
      *************************************************************************/
     let formDraft55 = {};
 
     function prepareNewInputPenduduk(prefill = {}) {
+      if (typeof uiState === 'object' && uiState) {
+        uiState.fotoRumahBaruDiambil = false;
+      }
       uiState.editingNik = null;
       uiState.editingKkMemberIdx = null;
       uiState.inputMode = 'individu';
@@ -3171,6 +3408,13 @@ function renderLoginView() {
     }
 
     function editPendudukByNik(nik) {
+      if (typeof uiState === 'object' && uiState) {
+        uiState.fotoRumahBaruDiambil = false;
+      }
+      if (!canUserAksesInput55Kolom()) {
+        showToast('Anda tidak memiliki hak akses Input 55 Kolom.', 'error');
+        return;
+      }
       const found = appData.pendudukAktif.find(r => String(r['NIK']) === String(nik));
       if (!found) return;
       uiState.editingNik = nik;
@@ -3208,6 +3452,7 @@ function renderLoginView() {
             lng: pos.coords.longitude.toFixed(6),
             acc: Math.round(pos.coords.accuracy)
           };
+          updateTampilanGpsLiveRumah();
           const liveEl = document.getElementById('liveGpsReadout');
           if (liveEl) {
             liveEl.textContent = `${uiState.currentGps.lat}, ${uiState.currentGps.lng} (Akurasi ±${uiState.currentGps.acc}m)`;
@@ -3325,6 +3570,18 @@ function renderLoginView() {
       const titleText = targetType === 'FOTO_RUMAH'
         ? 'Kamera Live Foto Rumah & Auto-Lock GPS'
         : 'Kamera Live Foto Individu (Auto-Focus)';
+      
+      if (targetType === 'FOTO_RUMAH') {
+        const cekGps = cekAkurasiGpsValid(5);
+        if (!cekGps.ok) {
+          if (typeof showToast === 'function') {
+            showToast(cekGps.message, 'warning');
+          } else {
+            alert(cekGps.message);
+          }
+          return;
+        }
+      }      
 
       const html = `
         <div class="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-900 text-white">
@@ -3400,6 +3657,13 @@ function renderLoginView() {
         showToast('Kamera belum siap mengambil gambar. Tunggu sebentar atau gunakan Kamera HP.', 'warning');
         return;
       }
+      if (targetType === 'FOTO_RUMAH') {
+        if (!isGpsSiapFotoRumah()) {
+          showToast(getInfoStatusGpsRumah(), 'error');
+          return;
+        }
+      }
+
       const canvas = document.createElement('canvas');
       const maxW = 800;
       const scale = video.videoWidth > maxW ? maxW / video.videoWidth : 1;
@@ -3407,12 +3671,15 @@ function renderLoginView() {
       canvas.height = Math.round(video.videoHeight * scale);
       canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
       const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
-      stopLiveCamera();
-      closeGlobalModal();
 
       if (targetType === 'FOTO_RUMAH') {
-        lockCurrentGpsToForm();
+        if (!kunciKoordinatDanAkurasiSaatAmbilGambar()) {
+          return;
+        }
       }
+
+      stopLiveCamera();
+      closeGlobalModal();
       await handleUploadPendudukPhotoBase64(targetType, dataUrl);
     }
 
@@ -3420,7 +3687,15 @@ function renderLoginView() {
       const file = event.target.files[0];
       if (!file) return;
       if (targetType === 'FOTO_RUMAH') {
-        lockCurrentGpsToForm();
+        if (!isGpsSiapFotoRumah()) {
+          event.target.value = '';
+          showToast(getInfoStatusGpsRumah(), 'error');
+          return;
+        }
+        if (!kunciKoordinatDanAkurasiSaatAmbilGambar()) {
+          event.target.value = '';
+          return;
+        }
       }
       const compressed = await compressImageFile(file, 800, 0.78);
       await handleUploadPendudukPhotoBase64(targetType, compressed);
@@ -3548,6 +3823,110 @@ function renderLoginView() {
       `;
     }
 
+    // =========================================================================
+    // POIN 1: FOTO RUMAH & GPS (< 5 METER) - KUNCI SAAT AMBIL GAMBAR
+    // =========================================================================
+    const BATAS_AKURASI_GPS_FOTO_RUMAH = 5; // harus < 5 meter
+
+    function parseAkurasiMeter(accRaw) {
+      const cleaned = String(accRaw ?? '').replace(/[^\d.-]/g, '').trim();
+      if (!cleaned) return NaN;
+      return parseFloat(cleaned);
+    }
+
+    function isGpsSiapFotoRumah() {
+      const gps = uiState && uiState.currentGps;
+      if (!gps || !gps.lat || !gps.lng) return false;
+      const acc = parseAkurasiMeter(gps.acc);
+      return !isNaN(acc) && acc < BATAS_AKURASI_GPS_FOTO_RUMAH;
+    }
+
+    function getInfoStatusGpsRumah() {
+      const gps = uiState && uiState.currentGps;
+      if (!gps || !gps.lat || !gps.lng) {
+        return 'GPS belum terkunci. Tunggu sinyal hingga akurasi < 5m.';
+      }
+      const acc = parseAkurasiMeter(gps.acc);
+      if (isNaN(acc) || acc >= BATAS_AKURASI_GPS_FOTO_RUMAH) {
+        const tampilAcc = isNaN(acc) ? (gps.acc || '-') : acc;
+        return `Akurasi GPS saat ini ±${tampilAcc}m (perlu < 5m untuk ambil foto rumah).`;
+      }
+      return `Akurasi GPS ±${acc}m (Siap ambil foto rumah).`;
+    }    
+
+    function setFieldGpsTerkunci(id, nilai) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.readOnly = true;
+      el.setAttribute('readonly', 'readonly');
+      el.value = nilai !== undefined && nilai !== null ? String(nilai) : '';
+    }
+
+// Dipanggil setiap ada update GPS Live dari watchPosition
+    function updateTampilanGpsLiveRumah() {
+      const gps = uiState && uiState.currentGps;
+      const siap = isGpsSiapFotoRumah();
+
+      // Di dalam updateTampilanGpsLiveRumah():
+      if (gps && gps.lat && gps.lng) {
+        const accNum = parseAkurasiMeter(gps.acc);
+        const accStr = !isNaN(accNum)
+          ? String(accNum)
+          : (gps.acc !== undefined && gps.acc !== null ? String(gps.acc).trim() : '');
+
+        // Hanya perbarui tampilan input akurasi di layar jika belum ada foto rumah baru yang dikunci di sesi ini
+        if (!(uiState && uiState.fotoRumahBaruDiambil)) {
+          setFieldGpsTerkunci('f_AKURASI_GPS_METER', accStr);
+        }
+      }
+
+      const btnLive = document.getElementById('btnKameraLiveRumah');
+      const lblHp = document.getElementById('btnKameraHpRumahLabel');
+      const inpHp = document.getElementById('inputKameraHpRumah');
+      const txtStatus = document.getElementById('statusGpsFotoRumahText');
+
+      if (btnLive) {
+        btnLive.disabled = !siap;
+        btnLive.classList.toggle('opacity-40', !siap);
+        btnLive.classList.toggle('cursor-not-allowed', !siap);
+      }
+      if (lblHp) {
+        lblHp.classList.toggle('opacity-40', !siap);
+        lblHp.classList.toggle('cursor-not-allowed', !siap);
+      }
+      if (inpHp) {
+        inpHp.disabled = !siap;
+      }
+      if (txtStatus) {
+        txtStatus.textContent = getInfoStatusGpsRumah();
+        txtStatus.className = siap
+          ? 'text-[11px] font-bold text-emerald-700'
+          : 'text-[11px] font-bold text-rose-600';
+      }
+    }
+
+// Dipanggil tepat saat klik tombol "Ambil Gambar" / hasil foto rumah diperoleh
+    function kunciKoordinatDanAkurasiSaatAmbilGambar() {
+      if (!isGpsSiapFotoRumah()) {
+        showToast(getInfoStatusGpsRumah(), 'error');
+        return false;
+      }
+
+      const gps = uiState.currentGps;
+      const accNum = parseAkurasiMeter(gps.acc);
+      const coordStr = `${gps.lat}, ${gps.lng}`;
+      const accStr = !isNaN(accNum) ? String(accNum) : String(gps.acc || '').trim();
+
+      formDraft55['KOORDINAT_GPS'] = coordStr;
+      formDraft55['AKURASI_GPS_METER'] = accStr;
+      if (uiState) uiState.fotoRumahBaruDiambil = true;
+
+      setFieldGpsTerkunci('f_KOORDINAT_GPS', coordStr);
+      setFieldGpsTerkunci('f_AKURASI_GPS_METER', accStr);
+
+      return true;
+    }
+    
     function renderInputPendudukView() {
       startGpsWatch();
       const d = formDraft55;
@@ -3916,11 +4295,18 @@ function renderLoginView() {
                 </div>
                 <div>
                   <label class="block text-xs font-bold text-slate-700 mb-1">Koordinat GPS (Lat, Lng)</label>
-                  <input id="f_KOORDINAT_GPS" type="text" value="${escapeHtml(d['KOORDINAT_GPS'])}" placeholder="-7.065123, 111.835456" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono" />
+                  <input id="f_KOORDINAT_GPS" type="text" readonly tabindex="-1"
+                    value="${escapeHtml(d['KOORDINAT_GPS'] || '')}"
+                    placeholder="Terkunci otomatis saat ambil gambar"
+                    onkeydown="return false;" onpaste="return false;"
+                    class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-100 text-slate-700 text-xs font-mono cursor-not-allowed select-none" />
                 </div>
                 <div>
-                  <label class="block text-xs font-bold text-slate-700 mb-1">Akurasi GPS (Meter)</label>
-                  <input id="f_AKURASI_GPS_METER" type="text" value="${escapeHtml(d['AKURASI_GPS_METER'])}" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono" />
+                  <label class="block text-xs font-bold text-slate-700 mb-1">Akurasi GPS (Meter - Live / Terkunci)</label>
+                  <input id="f_AKURASI_GPS_METER" type="text" readonly tabindex="-1"
+                    value="${escapeHtml((uiState.currentGps && uiState.currentGps.acc !== undefined && uiState.currentGps.acc !== null && String(uiState.currentGps.acc).trim() !== '') ? String(uiState.currentGps.acc) : (d['AKURASI_GPS_METER'] || ''))}"                    placeholder="Mengikuti GPS Live"
+                    onkeydown="return false;" onpaste="return false;"
+                    class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-slate-100 text-slate-700 text-xs font-mono font-bold cursor-not-allowed select-none" />
                 </div>
               </div>
 
@@ -3929,25 +4315,31 @@ function renderLoginView() {
                 <div class="p-4 rounded-2xl border border-slate-200 bg-slate-50 flex flex-col sm:flex-row items-center gap-4 max-w-2xl">
                   <img id="previewFotoRumahImg" src="${escapeHtml(resolveDriveImageUrl(d['FOTO RUMAH'], 'house'))}" class="w-full sm:w-44 h-28 rounded-xl object-cover border border-slate-300 bg-white shrink-0" onerror="this.src='https://placehold.co/400x260/e2e8f0/475569?text=FOTO+RUMAH'" />
                   <div class="flex-1 w-full space-y-2">
-                    <div class="text-xs font-bold text-slate-800">Foto Rumah ({NO_KK}.jpg + Auto-Lock GPS)</div>
+                    <div class="text-xs font-bold text-slate-800">Foto Rumah ({NO_KK}.jpg + Kunci GPS Saat Ambil Gambar)</div>
+                    <div id="statusGpsFotoRumahText" class="${isGpsSiapFotoRumah() ? 'text-[11px] font-bold text-emerald-700' : 'text-[11px] font-bold text-rose-600'}">
+                      ${escapeHtml(getInfoStatusGpsRumah())}
+                    </div>
                     <input id="f_FOTO_RUMAH" type="text" readonly value="${escapeHtml(d['FOTO RUMAH'])}" placeholder="FOTO_RUMAH/..." class="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-[11px] font-mono" />
                     <div class="flex flex-wrap gap-2">
-                      <button type="button" onclick="openLiveCameraModal('FOTO_RUMAH')" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">
+                      <button id="btnKameraLiveRumah" type="button"
+                        ${isGpsSiapFotoRumah() ? '' : 'disabled'}
+                        onclick="if(!isGpsSiapFotoRumah()){ showToast(getInfoStatusGpsRumah(),'error'); return; } openLiveCameraModal('FOTO_RUMAH');"
+                        class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 ${isGpsSiapFotoRumah() ? '' : 'opacity-40 cursor-not-allowed'}">
                         <i class="fa-solid fa-camera"></i> Kamera Live + GPS
                       </button>
-                      <label class="cursor-pointer px-3 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-bold hover:bg-sky-700">
+
+                      <label id="btnKameraHpRumahLabel"
+                        onclick="if(!isGpsSiapFotoRumah()){ event.preventDefault(); showToast(getInfoStatusGpsRumah(),'error'); }"
+                        class="px-3 py-1.5 rounded-lg bg-sky-600 text-white text-xs font-bold hover:bg-sky-700 ${isGpsSiapFotoRumah() ? 'cursor-pointer' : 'opacity-40 cursor-not-allowed'}">
                         <i class="fa-solid fa-mobile-screen-button"></i> Kamera HP + GPS
-                        <input type="file" accept="image/*" capture="environment" onchange="handleFileInputPendudukPhoto(event, 'FOTO_RUMAH')" class="hidden" />
-                      </label>
-                      <label class="cursor-pointer px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-100">
-                        <i class="fa-solid fa-upload"></i> Pilih File
-                        <input type="file" accept="image/*" onchange="handleFileInputPendudukPhoto(event, 'FOTO_RUMAH')" class="hidden" />
+                        <input id="inputKameraHpRumah" type="file" accept="image/*" capture="environment"
+                          ${isGpsSiapFotoRumah() ? '' : 'disabled'}
+                          onchange="handleFileInputPendudukPhoto(event, 'FOTO_RUMAH')" class="hidden" />
                       </label>
                     </div>
                   </div>
                 </div>
               </div>
-            </div>
 
             <!-- Submit Bar -->
             <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
@@ -4248,6 +4640,28 @@ function renderLoginView() {
       showToast(`Draft anggota "${updatedMember['NAMA'] || 'Anggota KK'}" disimpan ke daftar 1 KK. Klik "Simpan Semua ke Cloud" setelah seluruh anggota selesai.`, 'success');
     }
 
+    async function upsertPendudukAtomicKeGas(recordsToSave, houseSyncPayload = null) {
+      const res = await sendToGasBackend({
+        action: 'upsertPenduduk',
+        sheetName: SHEET_DB_ACTIVE,
+        records: recordsToSave,
+        houseSync: houseSyncPayload
+      }, true);
+
+      // Terapkan balik No Urut & NO final yang ditetapkan server (LockService) ke state lokal
+      if (res && res.status === 'success' && Array.isArray(res.savedRecords)) {
+        res.savedRecords.forEach(srvRec => {
+          const idx = appData.pendudukAktif.findIndex(p => String(p['NIK']).trim() === String(srvRec['NIK']).trim());
+          if (idx !== -1) {
+            appData.pendudukAktif[idx]['No Urut'] = srvRec['No Urut'];
+            appData.pendudukAktif[idx]['NO'] = srvRec['NO'];
+          }
+        });
+        if (typeof saveLocalCache === 'function') saveLocalCache();
+      }
+      return res;
+    }
+
     async function submitFormPenduduk55(e) {
       e.preventDefault();
       if (uiState.inputMode === 'individu' && uiState.editingKkMemberIdx !== null) {
@@ -4330,7 +4744,7 @@ function renderLoginView() {
         return;
       }
 
-      // Langsung simpan ke PENDATAAN 2023 + sinkron rumah/GPS ke 1 KK
+      // Simpan ke state lokal terlebih dahulu agar UI responsif
       for (const rec of recordsToSave) {
         const idx = appData.pendudukAktif.findIndex(p => String(p['NIK']) === String(rec['NIK']));
         if (idx !== -1) {
@@ -4342,7 +4756,7 @@ function renderLoginView() {
         }
       }
 
-      // Sinkronkan 8 kolom rumah tangga (Foto Rumah, Status Rumah, Air Bersih, Jamban, Daya Listrik, Status Listrik, Koordinat & Akurasi GPS) ke seluruh anggota dalam 1 KK
+      // Sinkronkan 8 kolom rumah tangga ke seluruh anggota dalam 1 KK
       const syncHouseColumns = [
         'FOTO RUMAH',
         'STATUS KEPEMILIKAN RUMAH',
@@ -4354,12 +4768,14 @@ function renderLoginView() {
         'AKURASI_GPS_METER'
       ];
       const kkMembersAll = appData.pendudukAktif.filter(p => String(p['KK'] || '').trim() === kk);
+      const houseSyncValues = {};
       if (kkMembersAll.length > 0) {
         syncHouseColumns.forEach(col => {
           const valToSync = (sharedHouseGps[col] && String(sharedHouseGps[col]).trim() !== '')
             ? String(sharedHouseGps[col]).trim()
             : ((kkMembersAll.find(m => m[col] && String(m[col]).trim() !== '') || {})[col] || '');
           if (valToSync) {
+            houseSyncValues[col] = valToSync;
             kkMembersAll.forEach(m => {
               m[col] = valToSync;
             });
@@ -4370,8 +4786,10 @@ function renderLoginView() {
       stopGpsWatch();
       activeTab = 'master_penduduk';
       renderApp();
-      await fullSyncPendudukKeGas();
-      showToast(`${recordsToSave.length} data penduduk & sinkronisasi rumah/listrik/GPS 1 KK berhasil disimpan ke ${SHEET_DB_ACTIVE}!`, 'success');
+
+      // Kirim hanya recordsToSave via upsertPenduduk (Atomik + LockService di GAS)
+      await upsertPendudukAtomicKeGas(recordsToSave, { kk, values: houseSyncValues });
+      showToast(`${recordsToSave.length} data penduduk tersimpan aman (anti-tindih) ke ${SHEET_DB_ACTIVE}!`, 'success');
     }
 
     /*************************************************************************
@@ -4484,10 +4902,12 @@ function renderLoginView() {
 
       appData.antreanVerifikasiPenduduk.splice(idx, 1);
       renderApp();
-      await fullSyncPendudukKeGas();
-      showToast(`Data ${rec['NAMA']} disetujui dan disinkronkan ke ${SHEET_DB_ACTIVE}!`, 'success');
-    }
 
+      await upsertPendudukAtomicKeGas([rec], { kk: rec['KK'], values: rec });
+      await syncAppStateTabs({ APP_VERIFIKASI_PENDUDUK: appData.antreanVerifikasiPenduduk }, true);
+      showToast(`Data ${rec['NAMA']} disetujui & disimpan secara atomik ke ${SHEET_DB_ACTIVE}!`, 'success');
+    }
+    
     async function rejectVerifikasiPenduduk(id) {
       appData.antreanVerifikasiPenduduk = appData.antreanVerifikasiPenduduk.filter(v => v.id !== id);
       renderApp();
@@ -5737,9 +6157,13 @@ function renderLoginView() {
                             ).join('')}
                           </select>
                         </td>
-                        <td class="p-3 text-right">
+                        <td class="p-3 text-right space-x-1 whitespace-nowrap">
                           <button type="button" onclick="prosesPermohonanKeSurat('${p.id}')" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold hover:bg-emerald-700">
                             Proses ke Surat
+                          </button>
+                          <button type="button" onclick="deletePermohonanSurat('${escapeHtml(p.id)}')" title="Hapus Permohonan"
+                            class="px-2.5 py-1.5 rounded-lg bg-rose-50 text-rose-600 font-bold hover:bg-rose-600 hover:text-white transition">
+                            <i class="fa-solid fa-trash"></i>
                           </button>
                         </td>
                       </tr>
@@ -5920,10 +6344,15 @@ function renderLoginView() {
                         </div>
                         <div class="text-[11px] text-slate-400 mt-0.5">Dikirim oleh: <strong>${escapeHtml(inf.pengirim)}</strong> • ${escapeHtml(inf.tanggal)}</div>
                       </div>
-                      <button type="button" onclick="openResponInfoRtRwModal('${escapeHtml(inf.id)}')"
-                        class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition inline-flex items-center gap-1.5 shadow-2xs shrink-0">
-                        <i class="fa-solid fa-reply"></i> Beri Respon / Update Status
-                      </button>
+                      <div class="flex items-center gap-1.5 shrink-0">
+                        <button type="button" onclick="openResponInfoRtRwModal('${escapeHtml(inf.id)}')"
+                          class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition inline-flex items-center gap-1.5 shadow-2xs">
+                          <i class="fa-solid fa-reply"></i> Beri Respon / Update Status
+                        </button>
+                        <button type="button" onclick="deleteInfoRtRw('${escapeHtml(inf.id)}')" title="Hapus Instruksi Wilayah"
+                          class="px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-600 border border-rose-200 text-xs font-bold hover:bg-rose-600 hover:text-white transition">
+                          <i class="fa-solid fa-trash"></i>
+                        </button>
                     </div>
 
                     <!-- Isi Instruksi dari Pelayanan/Admin -->
@@ -6338,6 +6767,42 @@ function renderLoginView() {
             }]
           : [];
       }
+      
+    async function deletePermohonanSurat(id) {
+      if (!confirm('Apakah Anda yakin ingin menghapus data permohonan surat ini?')) return;
+      appData.permohonanSurat = (appData.permohonanSurat || []).filter(p => String(p.id) !== String(id));
+      if (typeof saveLocalCache === 'function') saveLocalCache();
+      renderApp();
+      if (typeof sendToGasBackend === 'function') {
+        await sendToGasBackend({
+          action: 'fullSync',
+          tabs: { APP_PERMOHONAN: appData.permohonanSurat }
+        });
+      } else if (typeof syncAppStateTabs === 'function') {
+        await syncAppStateTabs({ APP_PERMOHONAN: appData.permohonanSurat });
+      }
+      if (typeof showToast === 'function') {
+        showToast('Data permohonan surat berhasil dihapus & disinkronkan!', 'info');
+      }
+    }
+
+    async function deleteInfoRtRw(id) {
+      if (!confirm('Apakah Anda yakin ingin menghapus riwayat instruksi/permohonan ke RT/RW ini?')) return;
+      appData.permohonanKeRtRw = (appData.permohonanKeRtRw || []).filter(x => String(x.id) !== String(id));
+      if (typeof saveLocalCache === 'function') saveLocalCache();
+      renderApp();
+      if (typeof sendToGasBackend === 'function') {
+        await sendToGasBackend({
+          action: 'fullSync',
+          tabs: { APP_PERMOHONAN_RTRW: appData.permohonanKeRtRw }
+        });
+      } else if (typeof syncAppStateTabs === 'function') {
+        await syncAppStateTabs({ APP_PERMOHONAN_RTRW: appData.permohonanKeRtRw });
+      }
+      if (typeof showToast === 'function') {
+        showToast('Riwayat instruksi RT/RW berhasil dihapus & disinkronkan!', 'info');
+      }
+    }  
 
       item.daftarRespon.push({
         id: 'RSP-' + Date.now(),
@@ -7564,15 +8029,46 @@ function renderLoginView() {
       }
     }
 
-    // Bootstrapping Cloud-First pada saat halaman pertama kali dimuat
+// Bootstrapping Cloud-First & Pemulihan Sesi 7x24 Jam
     window.addEventListener('DOMContentLoaded', () => {
       try {
-        initPwaInstallSupport();
-        loadLocalCache();
-        applyDynamicPrintPageCss();
+        if (typeof initPwaInstallSupport === 'function') {
+          initPwaInstallSupport();
+        }
+        if (typeof loadLocalCache === 'function') {
+          loadLocalCache();
+        }
+        if (typeof applyDynamicPrintPageCss === 'function') {
+          applyDynamicPrintPageCss();
+        }
+
+        // Pulihkan sesi login jika masih dalam rentang 7x24 jam dari aktivitas terakhir
+        const restoredUser = restoreUserSessionIfValid();
+        if (restoredUser) {
+          currentUser = restoredUser;
+          if (typeof activeTab !== 'undefined' && Array.isArray(restoredUser.allowedMenus) && restoredUser.allowedMenus.length) {
+            activeTab = restoredUser.allowedMenus[0];
+          }
+          if (typeof startAutoSyncScheduler === 'function') {
+            startAutoSyncScheduler();
+          }
+        }
+
         renderApp();
-        // Langsung jalankan loadFromGasBackend() di latar belakang (bahkan di layar Login)
-        loadFromGasBackend(false);
+        hydrateCacheDariIndexedDb();
+
+        // Tarik data terbaru dari Google Sheets di latar belakang
+        if (typeof loadFromGasBackend === 'function') {
+          const maybePromise = loadFromGasBackend(false);
+          if (maybePromise && typeof maybePromise.then === 'function') {
+            maybePromise.then(() => {
+              if (typeof syncActiveUserWithLoadedUsers === 'function') {
+                syncActiveUserWithLoadedUsers();
+              }
+              if (currentUser && typeof renderApp === 'function') renderApp();
+            }).catch(() => {});
+          }
+        }
       } catch (err) {
         console.error('Gagal menginisialisasi aplikasi SIMDESA:', err);
       }
