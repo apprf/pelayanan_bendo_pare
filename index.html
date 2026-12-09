@@ -5502,10 +5502,39 @@ function renderLoginView() {
       const dusunOptions = [...new Set(appData.wilayah.map(w => w.dusun))];
       const rtrwOptions = [...new Set(appData.wilayah.flatMap(w => w.rtList))];
 
-      // 1. Data Penduduk (KK vs Anggota Keluarga)
+// 1. Data Penduduk (KK vs Anggota Keluarga) — Sinkron 100% dengan Hitungan Unique No. KK
+      const kkMapLaporan = new Map();
+      const wargaTanpaKk = [];
+
+      data.forEach(r => {
+        const kkClean = String(r['KK'] || '').replace(/^'/, '').trim();
+        if (!kkClean || kkClean === '-' || /^0+$/.test(kkClean)) {
+          wargaTanpaKk.push(r);
+          return;
+        }
+        if (!kkMapLaporan.has(kkClean)) {
+          kkMapLaporan.set(kkClean, []);
+        }
+        kkMapLaporan.get(kkClean).push(r);
+      });
+
+      const listKepalaKeluarga = [];
+      const listAnggotaKeluarga = [...wargaTanpaKk];
+
+      kkMapLaporan.forEach(members => {
+        // Cari anggota dengan SHDK KEPALA KELUARGA; jika tidak ada, ambil anggota pertama agar 1 KK tetap terhitung 1
+        let idxKkHead = members.findIndex(m => String(m['SHDK'] || '').trim().toUpperCase().includes('KEPALA'));
+        if (idxKkHead === -1) idxKkHead = 0;
+
+        members.forEach((m, idx) => {
+          if (idx === idxKkHead) listKepalaKeluarga.push(m);
+          else listAnggotaKeluarga.push(m);
+        });
+      });
+
       const t1 = [
-        { label: 'Kepala Keluarga (KK)', ...countLP(data.filter(r => String(r['SHDK']).toUpperCase() === 'KEPALA KELUARGA')) },
-        { label: 'Anggota Keluarga', ...countLP(data.filter(r => String(r['SHDK']).toUpperCase() !== 'KEPALA KELUARGA')) }
+        { label: 'Kepala Keluarga (KK)', ...countLP(listKepalaKeluarga) },
+        { label: 'Anggota Keluarga', ...countLP(listAnggotaKeluarga) }
       ];
 
       // 2. Status Perkawinan
