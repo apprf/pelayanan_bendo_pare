@@ -193,14 +193,29 @@
     }
 
     function saveLocalCache() {
+      let serialized = '';
       try {
-        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(appData));
-      } catch (e) {
-        console.warn('Cache LocalStorage penuh, dialihkan ke IndexedDB:', e);
-        try {
-          localStorage.removeItem(LOCAL_STORAGE_KEY);
-        } catch (_) {}
+        const nowTs = Date.now();
+        appData._cachedAt = nowTs;
+        appData.savedAt = nowTs;
+        serialized = JSON.stringify(appData);
+      } catch (serializeErr) {
+        console.warn('Gagal menyerialisasi appData untuk cache:', serializeErr);
+        return;
       }
+
+      if (!window.__localStorageFull) {
+        try {
+          localStorage.setItem(LOCAL_STORAGE_KEY, serialized);
+        } catch (e) {
+          window.__localStorageFull = true;
+          console.warn('Cache LocalStorage penuh, dialihkan ke IndexedDB:', e);
+          try {
+            localStorage.removeItem(LOCAL_STORAGE_KEY);
+          } catch (_) {}
+        }
+      }
+
       if (typeof simpanCacheBesarKeIndexedDb === 'function') {
         simpanCacheBesarKeIndexedDb(LOCAL_STORAGE_KEY, appData).catch(err => {
           console.warn('Gagal menyimpan cache ke IndexedDB:', err);
@@ -281,15 +296,42 @@
       return true;
     }
 
-    async function hydrateCacheDariIndexedDb() {
+    async function hydrateCacheDariIndexedDb(forceApply = false) {
       if (typeof muatCacheBesarDariIndexedDb !== 'function') return false;
       try {
         const cached = await muatCacheBesarDariIndexedDb(LOCAL_STORAGE_KEY);
         if (!cached || typeof cached !== 'object') return false;
-        const ok = terapkanParsedCacheKeAppData(cached);
+
+        const cachedTs = Number(cached._cachedAt || cached.savedAt || 0);
+        const currentTs = Number(appData?._cachedAt || appData?.savedAt || 0);
+        const currentCount = Array.isArray(appData?.pendudukAktif) ? appData.pendudukAktif.length : 0;
+        const cachedCount = Array.isArray(cached?.pendudukAktif) ? cached.pendudukAktif.length : 0;
+
+        // Jika data saat ini sudah lebih baru dan tidak dipaksa, lewati agar tidak menimpa perubahan terbaru
+        if (!forceApply && currentTs > 0 && cachedTs > 0 && cachedTs < currentTs) {
+          return false;
+        }
+
+        // Jika memori sudah punya data penduduk aktif dan cache IndexedDB kosong, jangan timpa
+        if (!forceApply && currentCount > 0 && cachedCount === 0) {
+          return false;
+        }
+        
+        // Jika memori sudah punya data penduduk aktif tapi belum bertempel waktu, jangan timpa cache lama
+        if (!forceApply && currentCount > 0 && currentTs === 0 && cachedTs > 0) {
+          return false;
+        }
+
+        const ok = typeof terapkanParsedCacheKeAppData === 'function'
+          ? terapkanParsedCacheKeAppData(cached)
+          : false;
+
         if (ok) {
           if (typeof syncActiveUserWithLoadedUsers === 'function') {
             syncActiveUserWithLoadedUsers();
+          }
+          if (typeof updateSyncStatus === 'function' && (!syncStatus || syncStatus.state === 'idle')) {
+            updateSyncStatus('offline', 'Dimuat dari cache IndexedDB');
           }
           if (typeof renderApp === 'function') {
             renderApp();
@@ -440,7 +482,6 @@
     }
     
     let permohonanLampiranList = [];
-
 
     function startAutoSyncScheduler() {
       stopAutoSyncScheduler();

@@ -1,10 +1,15 @@
-    function renderLoginView() {
-      const cfg = appData.config || getDefaultConfig();
-      const theme = cfg.loginTheme || getDefaultConfig().loginTheme;
-      const isRealMode = cfg.modeAplikasi === 'REAL';
-      const bannerStyle = theme.bannerImage
-        ? `background-image: linear-gradient(135deg, rgba(6, 78, 59, 0.88), rgba(15, 23, 42, 0.88)), url('${escapeHtml(theme.bannerImage)}'); background-size: cover; background-position: center;`
-        : '';
+      function renderLoginView() {
+        const cfg = appData.config || getDefaultConfig();
+        const theme = cfg.loginTheme || getDefaultConfig().loginTheme;
+        const isRealMode = cfg.modeAplikasi === 'REAL';
+
+        const effectiveLogo = window.__tempLoginPreview?.logoDesa || cfg.logoDesa || '';
+        const effectiveBanner = window.__tempLoginPreview?.bannerImage || theme.bannerImage || '';
+        const resolvedBannerUrl = effectiveBanner ? resolveDriveImageUrl(effectiveBanner) : '';
+
+        const bannerStyle = resolvedBannerUrl
+          ? `background-image: linear-gradient(135deg, rgba(6, 78, 59, 0.88), rgba(15, 23, 42, 0.88)), url('${escapeHtml(resolvedBannerUrl)}'); background-size: cover; background-position: center;`
+          : '';
 
       return `
         <div class="min-h-screen flex flex-col lg:flex-row bg-slate-50">
@@ -12,8 +17,8 @@
           <div style="${bannerStyle}" class="lg:w-7/12 bg-gradient-to-br ${escapeHtml(theme.gradientClass || 'from-emerald-900 via-teal-800 to-slate-900')} text-white p-6 sm:p-10 flex flex-col justify-between relative overflow-hidden">
             <div class="relative z-10 flex items-center justify-between gap-3 flex-wrap">
               <div class="flex items-center gap-3">
-              ${cfg.logoDesa
-                  ? `<img src="${escapeHtml(resolveDriveImageUrl(cfg.logoDesa))}" alt="Logo Desa" class="w-12 h-12 object-contain shrink-0" />`
+                ${effectiveLogo
+                  ? `<img src="${escapeHtml(resolveDriveImageUrl(effectiveLogo))}" alt="Logo Desa" class="w-12 h-12 object-contain shrink-0" />`
                   : `<div class="w-12 h-12 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center text-xl font-extrabold shadow-md">
                       <i class="fa-solid fa-landmark text-emerald-300"></i>
                     </div>`

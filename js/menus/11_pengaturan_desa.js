@@ -268,15 +268,55 @@
       appData.config.gasWebAppUrl = document.getElementById('cfgGasUrl').value.trim() || DEFAULT_GAS_WEB_APP_URL;
       appData.config.driveMainFolderId = document.getElementById('cfgDriveId').value.trim() || DEFAULT_DRIVE_MAIN_FOLDER_ID;
 
+      let previewLogoOverride = '';
+      let previewBannerOverride = '';
+      let uploadWarnings = [];
+
+      // 1. Upload Logo PNG ke Google Drive (hanya simpan ke APP_CONFIG jika sukses)
       const logoFile = document.getElementById('cfgLogoFile')?.files[0];
       if (logoFile) {
-        appData.config.logoDesa = await compressTransparentLogoFile(logoFile, 300, 0.85);
+        const logoDataUrl = await compressTransparentLogoFile(logoFile, 300, 0.85);
+        if (typeof uploadFileToDriveGas === 'function') {
+          try {
+            const upLogo = await uploadFileToDriveGas('BERKAS_PENDUKUNG', 'LOGO_DESA.png', logoDataUrl, 'image/png');
+            if (upLogo && upLogo.status === 'success' && (upLogo.relativePath || upLogo.url)) {
+              appData.config.logoDesa = upLogo.relativePath || upLogo.url;
+            } else {
+              previewLogoOverride = logoDataUrl;
+              uploadWarnings.push('Logo gagal diunggah ke Google Drive; nilai APP_CONFIG tidak diubah agar ukuran data tetap aman.');
+            }
+          } catch (err) {
+            console.warn('Upload logo ke Drive gagal:', err);
+            previewLogoOverride = logoDataUrl;
+            uploadWarnings.push('Logo gagal diunggah ke Google Drive; nilai APP_CONFIG tidak diubah agar ukuran data tetap aman.');
+          }
+        } else {
+          uploadWarnings.push('Fungsi upload Drive belum tersedia; logo tidak disimpan ke APP_CONFIG untuk menghindari payload besar.');
+        }
       }
 
+      // 2. Upload Banner Login ke Google Drive jika dipilih (hanya simpan ke APP_CONFIG jika sukses)
       const bannerFile = document.getElementById('thBannerFile')?.files[0];
       let bannerImg = appData.config.loginTheme.bannerImage || '';
       if (bannerFile) {
-        bannerImg = await compressImageFile(bannerFile, 900, 0.72);
+        const bannerDataUrl = await compressImageFile(bannerFile, 900, 0.72);
+        if (typeof uploadFileToDriveGas === 'function') {
+          try {
+            const upBanner = await uploadFileToDriveGas('BERKAS_PENDUKUNG', 'BANNER_LOGIN.jpg', bannerDataUrl, 'image/jpeg');
+            if (upBanner && upBanner.status === 'success' && (upBanner.relativePath || upBanner.url)) {
+              bannerImg = upBanner.relativePath || upBanner.url;
+            } else {
+              previewBannerOverride = bannerDataUrl;
+              uploadWarnings.push('Banner gagal diunggah ke Google Drive; banner di APP_CONFIG tidak diubah.');
+            }
+          } catch (err) {
+            console.warn('Upload banner ke Drive gagal:', err);
+            previewBannerOverride = bannerDataUrl;
+            uploadWarnings.push('Banner gagal diunggah ke Google Drive; banner di APP_CONFIG tidak diubah.');
+          }
+        } else {
+          uploadWarnings.push('Fungsi upload Drive belum tersedia; banner tidak disimpan ke APP_CONFIG untuk menghindari payload besar.');
+        }
       }
 
       appData.config.loginTheme = {
@@ -288,9 +328,22 @@
         footerNote: document.getElementById('thFooter').value.trim()
       };
 
+      // Simpan pratinjau sementara di memori jika upload gagal, tanpa memasukkan ke appData.config
+      window.__tempLoginPreview = {
+        logoDesa: previewLogoOverride,
+        bannerImage: previewBannerOverride
+      };
+
       renderApp();
-      await syncAppStateTabs({ APP_CONFIG: appData.config });
-      showToast('Identitas desa & tema halaman login tersimpan ke APP_CONFIG!', 'success');
+      const syncRes = await syncAppStateTabs({ APP_CONFIG: appData.config });
+
+      if (uploadWarnings.length > 0) {
+        showToast(uploadWarnings.join(' '), 'warning');
+      } else if (syncRes && syncRes.status === 'success') {
+        showToast('Identitas desa & tema halaman login tersimpan ke Cloud (APP_CONFIG)!', 'success');
+      } else {
+        showToast('Tersimpan di lokal, namun sinkronisasi Cloud belum berhasil.', 'warning');
+      }
     }
 
     function renderPengaturanWilayah() {
