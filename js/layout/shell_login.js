@@ -1,154 +1,154 @@
-      function renderLoginView() {
-        const cfg = appData.config || getDefaultConfig();
-        const theme = cfg.loginTheme || getDefaultConfig().loginTheme;
-        const isRealMode = cfg.modeAplikasi === 'REAL';
+    function renderLoginView() {
+      const cfg = appData.config || getDefaultConfig();
+      const theme = cfg.loginTheme || getDefaultConfig().loginTheme;
+      const isRealMode = cfg.modeAplikasi === 'REAL';
 
-        const effectiveLogo = window.__tempLoginPreview?.logoDesa || cfg.logoDesa || '';
-        const effectiveBanner = window.__tempLoginPreview?.bannerImage || theme.bannerImage || '';
-        const resolvedBannerUrl = effectiveBanner ? resolveDriveImageUrl(effectiveBanner) : '';
+      const effectiveLogo = window.__tempLoginPreview?.logoDesa || cfg.logoDesa || '';
+      const effectiveBanner = window.__tempLoginPreview?.bannerImage || theme.bannerImage || '';
+      const resolvedBannerUrl = effectiveBanner ? resolveDriveImageUrl(effectiveBanner) : '';
 
-        const bannerStyle = resolvedBannerUrl
-          ? `background-image: linear-gradient(135deg, rgba(6, 78, 59, 0.88), rgba(15, 23, 42, 0.88)), url('${escapeHtml(resolvedBannerUrl)}'); background-size: cover; background-position: center;`
-          : '';
+      const bannerStyle = resolvedBannerUrl
+        ? `background-image: linear-gradient(135deg, rgba(6, 78, 59, 0.88), rgba(15, 23, 42, 0.88)), url('${escapeHtml(resolvedBannerUrl)}'); background-size: cover; background-position: center;`
+        : '';
 
-      return `
-        <div class="min-h-screen flex flex-col lg:flex-row bg-slate-50">
-          <!-- Panel Kiri: Identitas Desa & Tema Kustom -->
-          <div style="${bannerStyle}" class="lg:w-7/12 bg-gradient-to-br ${escapeHtml(theme.gradientClass || 'from-emerald-900 via-teal-800 to-slate-900')} text-white p-6 sm:p-10 flex flex-col justify-between relative overflow-hidden">
-            <div class="relative z-10 flex items-center justify-between gap-3 flex-wrap">
-              <div class="flex items-center gap-3">
-                ${effectiveLogo
-                  ? `<img src="${escapeHtml(resolveDriveImageUrl(effectiveLogo))}" alt="Logo Desa" class="w-12 h-12 object-contain shrink-0" />`
-                  : `<div class="w-12 h-12 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center text-xl font-extrabold shadow-md">
-                      <i class="fa-solid fa-landmark text-emerald-300"></i>
-                    </div>`
-                }
-                <div>
-                  <span class="text-xs uppercase tracking-widest text-emerald-200 font-semibold block">Pemerintah Kabupaten ${escapeHtml(cfg.kabupaten)}</span>
-                      <h2 class="text-lg sm:text-xl font-extrabold tracking-tight">DESA ${escapeHtml(cfg.namaDesa)} • KEC. ${escapeHtml(cfg.kecamatan)}</h2>
-                    </div>
-                  </div>
-                  <div id="headerSyncBadge">${renderSyncBadgeInner()}</div>
-                </div>
-
-                <div class="relative z-10 my-10 lg:my-0 max-w-2xl">
-                  <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/15 border border-white/20 text-xs font-semibold tracking-wide mb-5">
-                    <i class="fa-solid fa-shield-halved text-emerald-300"></i>
-                    <span>SIMDESA CLOUD • KODE KEMENDAGRI: ${escapeHtml(cfg.kodeKemendagri)}</span>
-                  </div>
-                  <h1 class="text-3xl sm:text-4xl lg:text-5xl font-extrabold leading-tight tracking-tight mb-4">
-                    ${escapeHtml(theme.welcomeTitle)}
-                  </h1>
-                  <p class="text-base sm:text-lg text-slate-200 leading-relaxed mb-6">
-                    ${escapeHtml(theme.welcomeSubtitle)}
-                  </p>
-                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm text-slate-100/90">
-                    <div class="flex items-start gap-2.5 bg-white/10 backdrop-blur-xs p-3.5 rounded-xl border border-white/15">
-                      <i class="fa-solid fa-location-dot text-emerald-300 mt-1"></i>
-                      <span>${escapeHtml(cfg.alamatKantor)}</span>
-                    </div>
-                    <div class="flex items-start gap-2.5 bg-white/10 backdrop-blur-xs p-3.5 rounded-xl border border-white/15">
-                      <i class="fa-solid fa-clock text-emerald-300 mt-1"></i>
-                      <span>${escapeHtml(cfg.jamLayanan)}</span>
-                    </div>
+    return `
+      <div class="min-h-screen flex flex-col lg:flex-row bg-slate-50">
+        <!-- Panel Kiri: Identitas Desa & Tema Kustom -->
+        <div style="${bannerStyle}" class="lg:w-7/12 bg-gradient-to-br ${escapeHtml(theme.gradientClass || 'from-emerald-900 via-teal-800 to-slate-900')} text-white p-6 sm:p-10 flex flex-col justify-between relative overflow-hidden">
+          <div class="relative z-10 flex items-center justify-between gap-3 flex-wrap">
+            <div class="flex items-center gap-3">
+              ${effectiveLogo
+                ? `<img src="${escapeHtml(resolveDriveImageUrl(effectiveLogo))}" alt="Logo Desa" class="w-12 h-12 object-contain shrink-0" />`
+                : `<div class="w-12 h-12 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center text-xl font-extrabold shadow-md">
+                    <i class="fa-solid fa-landmark text-emerald-300"></i>
+                  </div>`
+              }
+              <div>
+                <span class="text-xs uppercase tracking-widest text-emerald-200 font-semibold block">Pemerintah Kabupaten ${escapeHtml(cfg.kabupaten)}</span>
+                    <h2 class="text-lg sm:text-xl font-extrabold tracking-tight">DESA ${escapeHtml(cfg.namaDesa)} • KEC. ${escapeHtml(cfg.kecamatan)}</h2>
                   </div>
                 </div>
+                <div id="headerSyncBadge">${renderSyncBadgeInner()}</div>
+              </div>
 
-                <div class="relative z-10 pt-4 border-t border-white/15 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-300">
-                  <span>${escapeHtml(theme.footerNote)}</span>
-                  <span>Database Aktif: <strong>${SHEET_DB_ACTIVE}</strong></span>
+              <div class="relative z-10 my-10 lg:my-0 max-w-2xl">
+                <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/15 border border-white/20 text-xs font-semibold tracking-wide mb-5">
+                  <i class="fa-solid fa-shield-halved text-emerald-300"></i>
+                  <span>SIMDESA CLOUD • KODE KEMENDAGRI: ${escapeHtml(cfg.kodeKemendagri)}</span>
+                </div>
+                <h1 class="text-3xl sm:text-4xl lg:text-5xl font-extrabold leading-tight tracking-tight mb-4">
+                  ${escapeHtml(theme.welcomeTitle)}
+                </h1>
+                <p class="text-base sm:text-lg text-slate-200 leading-relaxed mb-6">
+                  ${escapeHtml(theme.welcomeSubtitle)}
+                </p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm text-slate-100/90">
+                  <div class="flex items-start gap-2.5 bg-white/10 backdrop-blur-xs p-3.5 rounded-xl border border-white/15">
+                    <i class="fa-solid fa-location-dot text-emerald-300 mt-1"></i>
+                    <span>${escapeHtml(cfg.alamatKantor)}</span>
+                  </div>
+                  <div class="flex items-start gap-2.5 bg-white/10 backdrop-blur-xs p-3.5 rounded-xl border border-white/15">
+                    <i class="fa-solid fa-clock text-emerald-300 mt-1"></i>
+                    <span>${escapeHtml(cfg.jamLayanan)}</span>
+                  </div>
                 </div>
               </div>
 
-              <!-- Panel Kanan: Form Login -->
-              <div class="lg:w-5/12 flex items-center justify-center p-6 sm:p-10 bg-white">
-                <div class="w-full max-w-md">
-                  <!-- Lencana Status Mode Aplikasi -->
-                  <div class="mb-6 flex items-center justify-between gap-2 flex-wrap">
-                    ${isRealMode
-                      ? `<span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                          <i class="fa-solid fa-cloud-arrow-up"></i> MODE REAL (GOOGLE SHEETS CLOUD)
-                        </span>`
-                      : `<span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
-                          <i class="fa-solid fa-flask"></i> MODE DEMO SIMULASI
-                      </span>`
-                    }
-                    <div class="flex items-center gap-1.5">
-                      <button type="button" onclick="triggerInstallPwaApp()" class="text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg transition">
-                        <i class="fa-solid fa-download"></i> Instal Aplikasi
-                      </button>
-                      <button type="button" onclick="loadFromGasBackend(true)" class="text-xs font-semibold text-slate-600 hover:text-emerald-700 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 transition">
-                        <i class="fa-solid fa-arrows-rotate"></i> Sinkron Cloud
-                      </button>
-                    </div>
-                  </div>
-
-                  <h2 class="text-2xl font-extrabold text-slate-900 mb-1">Masuk ke Workspace</h2>
-                  <p class="text-sm text-slate-500 mb-6">Gunakan akun perangkat desa, operator pelayanan, atau pengurus RT/RW yang terdaftar.</p>
-
-                  <form onsubmit="handleLoginSubmit(event)" class="space-y-4">
-                    <div>
-                      <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Username / NIK</label>
-                      <div class="relative">
-                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
-                          <i class="fa-solid fa-user"></i>
-                        </span>
-                        <input id="loginUsername" type="text" required autocomplete="username" placeholder="Masukkan username atau NIK"
-                          class="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition" />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Kata Sandi</label>
-                      <div class="relative">
-                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
-                          <i class="fa-solid fa-lock"></i>
-                        </span>
-                        <input id="loginPassword" type="password" required autocomplete="current-password" placeholder="••••••••"
-                          class="w-full pl-10 pr-11 py-3 rounded-xl border border-slate-300 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition" />
-                        <button type="button" onclick="toggleLoginPasswordVisibility()" class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600">
-                          <i id="loginEyeIcon" class="fa-solid fa-eye"></i>
-                        </button>
-                      </div>
-                    </div>
-
-                    <button type="submit" style="background-color: ${escapeHtml(theme.accentColor || '#059669')}"
-                      class="w-full py-3.5 px-5 rounded-xl text-white font-bold text-sm shadow-lg hover:opacity-95 active:scale-[0.99] transition flex items-center justify-center gap-2">
-                      <i class="fa-solid fa-right-to-bracket"></i>
-                      <span>Masuk ke Sistem Pelayanan</span>
-                    </button>
-                  </form>
-
-                  <!-- ATURAN MUTLAK MODE REAL: Panel Demo HILANG TOTAL saat modeAplikasi === 'REAL' -->
-                  ${!isRealMode ? `
-                    <div id="quickLoginDemoPanel" class="mt-8 pt-6 border-t border-slate-200">
-                      <div class="flex items-center justify-between mb-3">
-                        <span class="text-xs font-bold uppercase tracking-wider text-amber-700">Akses Cepat Simulasi Peran</span>
-                        <button type="button" onclick="resetDemoFromLogin()" class="text-xs font-semibold text-rose-600 hover:underline">
-                          <i class="fa-solid fa-rotate-left"></i> Reset Demo
-                        </button>
-                      </div>
-                      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                        <button type="button" onclick="quickDemoLogin('admin')" class="p-2.5 rounded-xl border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50 text-left transition">
-                          <div class="text-xs font-bold text-slate-800">Admin Lengkap</div>
-                          <div class="text-[11px] text-slate-500">Semua Wilayah</div>
-                        </button>
-                        <button type="button" onclick="quickDemoLogin('pelayanan')" class="p-2.5 rounded-xl border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50 text-left transition">
-                          <div class="text-xs font-bold text-slate-800">Kasi Pelayanan</div>
-                          <div class="text-[11px] text-slate-500">Surat & Verifikasi</div>
-                        </button>
-                        <button type="button" onclick="quickDemoLogin('rt01')" class="p-2.5 rounded-xl border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50 text-left transition">
-                          <div class="text-xs font-bold text-slate-800">Ketua RT 01</div>
-                          <div class="text-[11px] text-slate-500">Dusun Bendo</div>
-                        </button>
-                      </div>
-                    </div>
-                  ` : ''}
-                </div>
+              <div class="relative z-10 pt-4 border-t border-white/15 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-300">
+                <span>${escapeHtml(theme.footerNote)}</span>
+                <span>Database Aktif: <strong>${SHEET_DB_ACTIVE}</strong></span>
               </div>
             </div>
-          `;
-        }
+
+            <!-- Panel Kanan: Form Login -->
+            <div class="lg:w-5/12 flex items-center justify-center p-6 sm:p-10 bg-white">
+              <div class="w-full max-w-md">
+                <!-- Lencana Status Mode Aplikasi -->
+                <div class="mb-6 flex items-center justify-between gap-2 flex-wrap">
+                  ${isRealMode
+                    ? `<span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                        <i class="fa-solid fa-cloud-arrow-up"></i> MODE REAL (GOOGLE SHEETS CLOUD)
+                      </span>`
+                    : `<span class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                        <i class="fa-solid fa-flask"></i> MODE DEMO SIMULASI
+                    </span>`
+                  }
+                  <div class="flex items-center gap-1.5">
+                    <button type="button" onclick="triggerInstallPwaApp()" class="text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg transition">
+                      <i class="fa-solid fa-download"></i> Instal Aplikasi
+                    </button>
+                    <button type="button" onclick="loadFromGasBackend(true)" class="text-xs font-semibold text-slate-600 hover:text-emerald-700 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 transition">
+                      <i class="fa-solid fa-arrows-rotate"></i> Sinkron Cloud
+                    </button>
+                  </div>
+                </div>
+
+                <h2 class="text-2xl font-extrabold text-slate-900 mb-1">Masuk ke Workspace</h2>
+                <p class="text-sm text-slate-500 mb-6">Gunakan akun perangkat desa, operator pelayanan, atau pengurus RT/RW yang terdaftar.</p>
+
+                <form onsubmit="handleLoginSubmit(event)" class="space-y-4">
+                  <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Username / NIK</label>
+                    <div class="relative">
+                      <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
+                        <i class="fa-solid fa-user"></i>
+                      </span>
+                      <input id="loginUsername" type="text" required autocomplete="username" placeholder="Masukkan username atau NIK"
+                        class="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-300 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition" />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Kata Sandi</label>
+                    <div class="relative">
+                      <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
+                        <i class="fa-solid fa-lock"></i>
+                      </span>
+                      <input id="loginPassword" type="password" required autocomplete="current-password" placeholder="••••••••"
+                        class="w-full pl-10 pr-11 py-3 rounded-xl border border-slate-300 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500 transition" />
+                      <button type="button" onclick="toggleLoginPasswordVisibility()" class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600">
+                        <i id="loginEyeIcon" class="fa-solid fa-eye"></i>
+                      </button>
+                    </div>
+                  </div>
+
+                  <button type="submit" style="background-color: ${escapeHtml(theme.accentColor || '#059669')}"
+                    class="w-full py-3.5 px-5 rounded-xl text-white font-bold text-sm shadow-lg hover:opacity-95 active:scale-[0.99] transition flex items-center justify-center gap-2">
+                    <i class="fa-solid fa-right-to-bracket"></i>
+                    <span>Masuk ke Sistem Pelayanan</span>
+                  </button>
+                </form>
+
+                <!-- ATURAN MUTLAK MODE REAL: Panel Demo HILANG TOTAL saat modeAplikasi === 'REAL' -->
+                ${!isRealMode ? `
+                  <div id="quickLoginDemoPanel" class="mt-8 pt-6 border-t border-slate-200">
+                    <div class="flex items-center justify-between mb-3">
+                      <span class="text-xs font-bold uppercase tracking-wider text-amber-700">Akses Cepat Simulasi Peran</span>
+                      <button type="button" onclick="resetDemoFromLogin()" class="text-xs font-semibold text-rose-600 hover:underline">
+                        <i class="fa-solid fa-rotate-left"></i> Reset Demo
+                      </button>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      <button type="button" onclick="quickDemoLogin('admin')" class="p-2.5 rounded-xl border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50 text-left transition">
+                        <div class="text-xs font-bold text-slate-800">Admin Lengkap</div>
+                        <div class="text-[11px] text-slate-500">Semua Wilayah</div>
+                      </button>
+                      <button type="button" onclick="quickDemoLogin('pelayanan')" class="p-2.5 rounded-xl border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50 text-left transition">
+                        <div class="text-xs font-bold text-slate-800">Kasi Pelayanan</div>
+                        <div class="text-[11px] text-slate-500">Surat & Verifikasi</div>
+                      </button>
+                      <button type="button" onclick="quickDemoLogin('rt01')" class="p-2.5 rounded-xl border border-slate-200 hover:border-emerald-500 hover:bg-emerald-50 text-left transition">
+                        <div class="text-xs font-bold text-slate-800">Ketua RT 01</div>
+                        <div class="text-[11px] text-slate-500">Dusun Bendo</div>
+                      </button>
+                    </div>
+                  </div>
+                ` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+      }
 
     function toggleLoginPasswordVisibility() {
       const inp = document.getElementById('loginPassword');

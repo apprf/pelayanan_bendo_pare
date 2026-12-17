@@ -8,6 +8,29 @@
       const antreanSurat = scopedPermohonan.filter(p => p.status !== 'Selesai / Terbit');
       const canManageInfo = canUserManagePengumuman();
 
+      const hasMenuAccess = (menuId) =>
+        currentUser?.role === 'admin_lengkap' ||
+        (Array.isArray(currentUser?.allowedMenus) && currentUser.allowedMenus.includes(menuId));
+
+      const canAccessStruktur = hasMenuAccess('struktur_desa');
+      const canAccessPersuratan = hasMenuAccess('persuratan');
+      const canAccessPermohonanRtRw = hasMenuAccess('permohonan_rtrw');
+
+      const visibleStatCardsCount =
+        1 +
+        (canAccessStruktur ? 1 : 0) +
+        (canAccessPersuratan ? 1 : 0) +
+        (canAccessPermohonanRtRw ? 1 : 0);
+
+      const statGridColsClass =
+        visibleStatCardsCount >= 4
+          ? 'xl:grid-cols-4'
+          : visibleStatCardsCount === 3
+            ? 'xl:grid-cols-3'
+            : visibleStatCardsCount === 2
+              ? 'xl:grid-cols-2'
+              : 'xl:grid-cols-1';
+
       const pengumumanList = [...(appData.config.pengumumanDesa || [])].sort((a, b) => {
         if (a.pinned && !b.pinned) return -1;
         if (!a.pinned && b.pinned) return 1;
@@ -32,8 +55,8 @@
             </div>
           </div>
 
-          <!-- 4 Kartu Statistik Interaktif -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          <!-- Kartu Statistik Interaktif -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 ${statGridColsClass} gap-4">
             <div onclick="switchTab('master_penduduk')" class="cursor-pointer bg-white rounded-2xl p-5 border border-slate-200 shadow-xs hover:border-emerald-400 hover:shadow-md transition">
               <div class="flex items-center justify-between mb-3">
                 <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Penduduk Aktif & KK</span>
@@ -45,44 +68,50 @@
               <div class="mt-1 text-xs font-semibold text-emerald-700">${uniqueKK.size.toLocaleString('id-ID')} Kepala Keluarga (KK) • ${SHEET_DB_ACTIVE}</div>
             </div>
 
-            <div onclick="switchTab('struktur_desa')" class="cursor-pointer bg-white rounded-2xl p-5 border border-slate-200 shadow-xs hover:border-sky-400 hover:shadow-md transition">
-              <div class="flex items-center justify-between mb-3">
-                <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Struktur & Lembaga</span>
-                <div class="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center text-lg">
-                  <i class="fa-solid fa-sitemap"></i>
+            ${canAccessStruktur ? `
+              <div onclick="switchTab('struktur_desa')" class="cursor-pointer bg-white rounded-2xl p-5 border border-slate-200 shadow-xs hover:border-sky-400 hover:shadow-md transition">
+                <div class="flex items-center justify-between mb-3">
+                  <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Struktur & Lembaga</span>
+                  <div class="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center text-lg">
+                    <i class="fa-solid fa-sitemap"></i>
+                  </div>
                 </div>
+                <div class="text-2xl sm:text-3xl font-extrabold text-slate-900">${appData.strukturDesa.length} <span class="text-sm font-semibold text-slate-500">Pengurus</span></div>
+                <div class="mt-1 text-xs font-semibold text-sky-700">10 Kategori Lembaga Desa (APP_STRUKTUR)</div>
               </div>
-              <div class="text-2xl sm:text-3xl font-extrabold text-slate-900">${appData.strukturDesa.length} <span class="text-sm font-semibold text-slate-500">Pengurus</span></div>
-              <div class="mt-1 text-xs font-semibold text-sky-700">10 Kategori Lembaga Desa (APP_STRUKTUR)</div>
-            </div>
+            ` : ''}
 
-            <div onclick="switchTab('persuratan'); uiState.suratSubTab='arsip'; renderApp();" class="cursor-pointer bg-white rounded-2xl p-5 border border-slate-200 shadow-xs hover:border-violet-400 hover:shadow-md transition">
-              <div class="flex items-center justify-between mb-3">
-                <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Surat Terbit</span>
-                <div class="w-10 h-10 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center text-lg">
-                  <i class="fa-solid fa-file-circle-check"></i>
+            ${canAccessPersuratan ? `
+              <div onclick="switchTab('persuratan'); uiState.suratSubTab='arsip'; renderApp();" class="cursor-pointer bg-white rounded-2xl p-5 border border-slate-200 shadow-xs hover:border-violet-400 hover:shadow-md transition">
+                <div class="flex items-center justify-between mb-3">
+                  <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Surat Terbit</span>
+                  <div class="w-10 h-10 rounded-xl bg-violet-50 text-violet-600 flex items-center justify-center text-lg">
+                    <i class="fa-solid fa-file-circle-check"></i>
+                  </div>
                 </div>
+                <div class="text-2xl sm:text-3xl font-extrabold text-slate-900">${appData.arsipSurat.length} <span class="text-sm font-semibold text-slate-500">Dokumen</span></div>
+                <div class="mt-1 text-xs font-semibold text-violet-700">Tersimpan di APP_ARSIP_SURAT</div>
               </div>
-              <div class="text-2xl sm:text-3xl font-extrabold text-slate-900">${appData.arsipSurat.length} <span class="text-sm font-semibold text-slate-500">Dokumen</span></div>
-              <div class="mt-1 text-xs font-semibold text-violet-700">Tersimpan di APP_ARSIP_SURAT</div>
-            </div>
+            ` : ''}
 
-            <div onclick="switchTab('permohonan_rtrw')" class="cursor-pointer bg-white rounded-2xl p-5 border border-slate-200 shadow-xs hover:border-amber-400 hover:shadow-md transition">
-              <div class="flex items-center justify-between mb-3">
-                <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Permohonan Masuk</span>
-                <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-lg">
-                  <i class="fa-solid fa-inbox"></i>
+            ${canAccessPermohonanRtRw ? `
+              <div onclick="switchTab('permohonan_rtrw')" class="cursor-pointer bg-white rounded-2xl p-5 border border-slate-200 shadow-xs hover:border-amber-400 hover:shadow-md transition">
+                <div class="flex items-center justify-between mb-3">
+                  <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Permohonan Masuk</span>
+                  <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-lg">
+                    <i class="fa-solid fa-inbox"></i>
+                  </div>
                 </div>
+                <div class="text-2xl sm:text-3xl font-extrabold text-slate-900">${antreanSurat.length} <span class="text-sm font-semibold text-slate-500">Antrean</span></div>
+                <div class="mt-1 text-xs font-semibold text-amber-700">Total ${scopedPermohonan.length} Permohonan RT/RW</div>
               </div>
-              <div class="text-2xl sm:text-3xl font-extrabold text-slate-900">${antreanSurat.length} <span class="text-sm font-semibold text-slate-500">Antrean</span></div>
-              <div class="mt-1 text-xs font-semibold text-amber-700">Total ${scopedPermohonan.length} Permohonan RT/RW</div>
-            </div>
+            ` : ''}
           </div>
 
           <!-- Grid 2 Kolom: Papan Pengumuman Resmi Desa & Tindak Lanjut Antrean Surat RT/RW -->
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <!-- Papan Pengumuman Resmi Desa (7 kolom) -->
-            <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-xs flex flex-col">
+            <!-- Papan Pengumuman Resmi Desa -->
+            <div class="${canAccessPersuratan ? 'lg:col-span-7' : 'lg:col-span-12'} bg-white rounded-2xl border border-slate-200 shadow-xs flex flex-col">
               <div class="p-5 border-b border-slate-200 flex items-center justify-between gap-3 flex-wrap">
                 <div class="flex items-center gap-2.5">
                   <div class="w-9 h-9 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
@@ -143,45 +172,47 @@
               </div>
             </div>
 
-            <!-- Panel Tindak Lanjut Antrean Surat RT/RW (5 kolom) -->
-            <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-xs flex flex-col">
-              <div class="p-5 border-b border-slate-200 flex items-center justify-between">
-                <div class="flex items-center gap-2.5">
-                  <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
-                    <i class="fa-solid fa-clock-rotate-left"></i>
-                  </div>
-                  <div>
-                    <h2 class="text-base font-extrabold text-slate-900">Tindak Lanjut Antrean Surat RT/RW</h2>
-                    <p class="text-xs text-slate-500">Permohonan pengantar warga siap diproses</p>
-                  </div>
-                </div>
-                <button type="button" onclick="switchTab('permohonan_rtrw')" class="text-xs font-bold text-emerald-700 hover:underline">Lihat Semua</button>
-              </div>
-
-              <div class="p-5 space-y-3 flex-1">
-                ${antreanSurat.length === 0 ? `
-                  <div class="text-center py-10 text-slate-400 text-sm">
-                    <i class="fa-regular fa-circle-check text-3xl text-emerald-400 mb-2 block"></i>
-                    Tidak ada antrean permohonan surat yang tertunda.
-                  </div>
-                ` : antreanSurat.slice(0, 6).map(item => `
-                  <div class="p-3.5 rounded-xl border border-slate-200 hover:border-emerald-300 transition flex items-center justify-between gap-3">
-                    <div class="min-w-0">
-                      <div class="flex items-center gap-2 mb-1">
-                        <span class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-bold">${escapeHtml(item.status || 'Menunggu Verifikasi RT/RW')}</span>
-                        <span class="text-[11px] text-slate-400">${escapeHtml(item.tanggal || '')}</span>
-                      </div>
-                      <div class="text-sm font-bold text-slate-900 truncate">${escapeHtml(item.namaPemohon)}</div>
-                      <div class="text-xs text-slate-600 truncate">${escapeHtml(item.jenisSurat)} • ${escapeHtml(item.dusun || '')} ${escapeHtml(item.rtrw || '')}</div>
+            ${canAccessPersuratan ? `
+              <!-- Panel Tindak Lanjut Antrean Surat RT/RW (5 kolom) -->
+              <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 shadow-xs flex flex-col">
+                <div class="p-5 border-b border-slate-200 flex items-center justify-between">
+                  <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
+                      <i class="fa-solid fa-clock-rotate-left"></i>
                     </div>
-                    <button type="button" onclick="prosesPermohonanKeSurat('${item.id}')"
-                      class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition shrink-0">
-                      Proses
-                    </button>
+                    <div>
+                      <h2 class="text-base font-extrabold text-slate-900">Tindak Lanjut Antrean Surat RT/RW</h2>
+                      <p class="text-xs text-slate-500">Permohonan pengantar warga siap diproses</p>
+                    </div>
                   </div>
-                `).join('')}
+                  <button type="button" onclick="switchTab('permohonan_rtrw')" class="text-xs font-bold text-emerald-700 hover:underline">Lihat Semua</button>
+                </div>
+
+                <div class="p-5 space-y-3 flex-1">
+                  ${antreanSurat.length === 0 ? `
+                    <div class="text-center py-10 text-slate-400 text-sm">
+                      <i class="fa-regular fa-circle-check text-3xl text-emerald-400 mb-2 block"></i>
+                      Tidak ada antrean permohonan surat yang tertunda.
+                    </div>
+                  ` : antreanSurat.slice(0, 6).map(item => `
+                    <div class="p-3.5 rounded-xl border border-slate-200 hover:border-emerald-300 transition flex items-center justify-between gap-3">
+                      <div class="min-w-0">
+                        <div class="flex items-center gap-2 mb-1">
+                          <span class="px-2 py-0.5 rounded-md bg-amber-100 text-amber-800 text-[10px] font-bold">${escapeHtml(item.status || 'Menunggu Verifikasi RT/RW')}</span>
+                          <span class="text-[11px] text-slate-400">${escapeHtml(item.tanggal || '')}</span>
+                        </div>
+                        <div class="text-sm font-bold text-slate-900 truncate">${escapeHtml(item.namaPemohon)}</div>
+                        <div class="text-xs text-slate-600 truncate">${escapeHtml(item.jenisSurat)} • ${escapeHtml(item.dusun || '')} ${escapeHtml(item.rtrw || '')}</div>
+                      </div>
+                      <button type="button" onclick="prosesPermohonanKeSurat('${item.id}')"
+                        class="px-3.5 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition shrink-0">
+                        Proses
+                      </button>
+                    </div>
+                  `).join('')}
+                </div>
               </div>
-            </div>
+            ` : ''}
           </div>
         </div>
       `;

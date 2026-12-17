@@ -62,7 +62,6 @@
       `;
     }
 
-
     async function catatMengetahuiOtomatisJikaPerlu(item, options = {}) {
       if (!item || typeof item !== 'object') return false;
       if (!bolehTampilTombolMengetahui(item)) return false;
@@ -770,7 +769,6 @@
         showToast(`${cocok.length} riwayat permohonan (${tglMulai} s.d. ${tglSelesai}) berhasil dihapus.`, 'success');
       }
     }  
-
 
     /*************************************************************************
      * 16. MODUL PERMOHONAN RT/RW & INFO WILAYAH
