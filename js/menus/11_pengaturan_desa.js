@@ -279,8 +279,12 @@
         if (typeof uploadFileToDriveGas === 'function') {
           try {
             const upLogo = await uploadFileToDriveGas('BERKAS_PENDUKUNG', 'LOGO_DESA.png', logoDataUrl, 'image/png');
-            if (upLogo && upLogo.status === 'success' && (upLogo.relativePath || upLogo.url)) {
-              appData.config.logoDesa = upLogo.relativePath || upLogo.url;
+            if (upLogo && upLogo.status === 'success' && (upLogo.url || upLogo.fileId || upLogo.relativePath)) {
+              // Prioritaskan URL thumbnail Drive langsung agar logo instan di halaman login (bahkan di mode samaran)
+              const directLogoUrl = upLogo.fileId
+                ? `https://drive.google.com/thumbnail?id=${upLogo.fileId}&sz=w600`
+                : (upLogo.url && upLogo.url.startsWith('http') ? upLogo.url : upLogo.relativePath);
+              appData.config.logoDesa = directLogoUrl;
             } else {
               previewLogoOverride = logoDataUrl;
               uploadWarnings.push('Logo gagal diunggah ke Google Drive; nilai APP_CONFIG tidak diubah agar ukuran data tetap aman.');
@@ -303,8 +307,11 @@
         if (typeof uploadFileToDriveGas === 'function') {
           try {
             const upBanner = await uploadFileToDriveGas('BERKAS_PENDUKUNG', 'BANNER_LOGIN.jpg', bannerDataUrl, 'image/jpeg');
-            if (upBanner && upBanner.status === 'success' && (upBanner.relativePath || upBanner.url)) {
-              bannerImg = upBanner.relativePath || upBanner.url;
+            if (upBanner && upBanner.status === 'success' && (upBanner.url || upBanner.fileId || upBanner.relativePath)) {
+              // Prioritaskan URL thumbnail Drive langsung agar banner instan di halaman login
+              bannerImg = upBanner.fileId
+                ? `https://drive.google.com/thumbnail?id=${upBanner.fileId}&sz=w1000`
+                : (upBanner.url && upBanner.url.startsWith('http') ? upBanner.url : upBanner.relativePath);
             } else {
               previewBannerOverride = bannerDataUrl;
               uploadWarnings.push('Banner gagal diunggah ke Google Drive; banner di APP_CONFIG tidak diubah.');

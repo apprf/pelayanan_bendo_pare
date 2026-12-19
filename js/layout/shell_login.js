@@ -5,20 +5,36 @@
 
       const effectiveLogo = window.__tempLoginPreview?.logoDesa || cfg.logoDesa || '';
       const effectiveBanner = window.__tempLoginPreview?.bannerImage || theme.bannerImage || '';
-      const resolvedBannerUrl = effectiveBanner ? resolveDriveImageUrl(effectiveBanner) : '';
 
+      // Pastikan URL Google Drive selalu menggunakan format thumbnail langsung agar tidak diblokir
+      const normalizeLoginMediaUrl = (raw, size = 'w1000') => {
+        if (!raw) return '';
+        const str = String(raw).trim();
+        if (str.startsWith('data:')) return str;
+        const resolved = typeof resolveDriveImageUrl === 'function' ? resolveDriveImageUrl(str) : str;
+        const idMatch = resolved.match(/[?&]id=([a-zA-Z0-9_-]+)/) || resolved.match(/\/d\/([a-zA-Z0-9_-]+)/);
+        if (idMatch && idMatch[1] && resolved.includes('drive.google.com')) {
+          return `https://drive.google.com/thumbnail?id=${idMatch[1]}&sz=${size}`;
+        }
+        return resolved;
+      };
+
+      const resolvedLogoUrl = normalizeLoginMediaUrl(effectiveLogo, 'w600');
+      const resolvedBannerUrl = normalizeLoginMediaUrl(effectiveBanner, 'w1200');
+
+      // Kurangi kepekatan overlay agar banner terlihat jelas & lepas bg-gradient-to-br saat banner ada
       const bannerStyle = resolvedBannerUrl
-        ? `background-image: linear-gradient(135deg, rgba(6, 78, 59, 0.88), rgba(15, 23, 42, 0.88)), url('${escapeHtml(resolvedBannerUrl)}'); background-size: cover; background-position: center;`
+        ? `background-image: linear-gradient(135deg, rgba(6, 78, 59, 0.5), rgba(15, 23, 42, 0.7)), url('${escapeHtml(resolvedBannerUrl)}'); background-size: cover; background-position: center;`
         : '';
 
     return `
       <div class="min-h-screen flex flex-col lg:flex-row bg-slate-50">
         <!-- Panel Kiri: Identitas Desa & Tema Kustom -->
-        <div style="${bannerStyle}" class="lg:w-7/12 bg-gradient-to-br ${escapeHtml(theme.gradientClass || 'from-emerald-900 via-teal-800 to-slate-900')} text-white p-6 sm:p-10 flex flex-col justify-between relative overflow-hidden">
+        <div style="${bannerStyle}" class="lg:w-7/12 ${resolvedBannerUrl ? 'bg-emerald-950' : `bg-gradient-to-br ${escapeHtml(theme.gradientClass || 'from-emerald-900 via-teal-800 to-slate-900')}`} text-white p-6 sm:p-10 flex flex-col justify-between relative overflow-hidden">
           <div class="relative z-10 flex items-center justify-between gap-3 flex-wrap">
             <div class="flex items-center gap-3">
-              ${effectiveLogo
-                ? `<img src="${escapeHtml(resolveDriveImageUrl(effectiveLogo))}" alt="Logo Desa" class="w-12 h-12 object-contain shrink-0" />`
+              ${resolvedLogoUrl
+                ? `<img src="${escapeHtml(resolvedLogoUrl)}" alt="Logo Desa" class="w-12 h-12 object-contain shrink-0" onerror="this.onerror=null; this.src='${escapeHtml(effectiveLogo)}';" />`
                 : `<div class="w-12 h-12 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center text-xl font-extrabold shadow-md">
                     <i class="fa-solid fa-landmark text-emerald-300"></i>
                   </div>`
