@@ -400,7 +400,7 @@
         kabupaten: 'KEDIRI',
         kodeKemendagri: '35.06.17.2006',
         alamatKantor: 'Jl. Raya Soekarno Hatta No. 102 Desa Bendo, Kec. Pare, Kab. Kediri, Jawa Timur',
-        jamLayanan: 'Senin - Kamis: 08.00 - 14.30 WIB | Jumat: 08.00 - 11.30 WIB',
+        jamLayanan: 'Senin - Kamis: 08.00 - 14.00 WIB | Jumat: 08.00 - 11.30 WIB',
         deskripsiDesa: 'Portal Terpadu Kependudukan Desa Bendo.',
         logoDesa: '',
         navMode: 'sidebar', // 'sidebar' | 'topbar'

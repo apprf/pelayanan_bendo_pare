@@ -193,33 +193,30 @@
     }
 
     function saveLocalCache() {
-      let serialized = '';
-      try {
-        const nowTs = Date.now();
-        appData._cachedAt = nowTs;
-        appData.savedAt = nowTs;
-        serialized = JSON.stringify(appData);
-      } catch (serializeErr) {
-        console.warn('Gagal menyerialisasi appData untuk cache:', serializeErr);
-        return;
-      }
+      const nowTs = Date.now();
+      appData._cachedAt = nowTs;
+      appData.savedAt = nowTs;
 
-      if (!window.__localStorageFull) {
-        try {
-          localStorage.setItem(LOCAL_STORAGE_KEY, serialized);
-        } catch (e) {
-          window.__localStorageFull = true;
-          console.warn('Cache LocalStorage penuh, dialihkan ke IndexedDB:', e);
-          try {
-            localStorage.removeItem(LOCAL_STORAGE_KEY);
-          } catch (_) {}
-        }
-      }
-
+      // Jika IndexedDB tersedia, langsung simpan data besar ke IndexedDB saja
+      // agar tidak memicu QuotaExceededError di localStorage setiap kali simpan.
       if (typeof simpanCacheBesarKeIndexedDb === 'function') {
         simpanCacheBesarKeIndexedDb(LOCAL_STORAGE_KEY, appData).catch(err => {
           console.warn('Gagal menyimpan cache ke IndexedDB:', err);
         });
+        return;
+      }
+
+      // Fallback hanya jika browser tidak mendukung / tidak ada fungsi IndexedDB
+      if (!window.__localStorageFull) {
+        try {
+          localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(appData));
+        } catch (e) {
+          window.__localStorageFull = true;
+          console.warn('Cache LocalStorage penuh:', e);
+          try {
+            localStorage.removeItem(LOCAL_STORAGE_KEY);
+          } catch (_) {}
+        }
       }
     }
 
@@ -404,20 +401,59 @@
       } catch (e) { q = []; }
       if (!q.length) return;
 
+      const MAX_RETRY = 3;
       const remaining = [];
+      let sentCount = 0;
+      let droppedCount = 0;
+
       for (const item of q) {
+        const retryCount = Number(item._retryCount || 0);
         try {
           const res = await postToGasDirect(item.payload);
           if (!res || res.status === 'error') {
-            remaining.push(item);
+            if (retryCount + 1 < MAX_RETRY) {
+              remaining.push({ ...item, _retryCount: retryCount + 1 });
+            } else {
+              droppedCount++;
+              console.warn('Antrean offline dibuang setelah 3x gagal:', item);
+            }
+          } else {
+            sentCount++;
           }
         } catch (err) {
-          remaining.push(item);
+          if (retryCount + 1 < MAX_RETRY) {
+            remaining.push({ ...item, _retryCount: retryCount + 1 });
+          } else {
+            droppedCount++;
+            console.warn('Antrean offline dibuang setelah 3x timeout/error:', item, err);
+          }
         }
       }
-      localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(remaining));
-      if (remaining.length === 0) {
-        showToast(`${q.length} antrean sinkronisasi offline berhasil terkirim ke Google Sheets!`, 'success');
+
+      if (remaining.length > 0) {
+        localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(remaining));
+      } else {
+        localStorage.removeItem(OFFLINE_QUEUE_KEY);
+      }
+
+      if (sentCount > 0 && remaining.length === 0) {
+        showToast(`${sentCount} antrean sinkronisasi offline berhasil terkirim ke Google Sheets!`, 'success');
+      } else if (droppedCount > 0) {
+        showToast(`${droppedCount} antrean lama dibersihkan setelah ${MAX_RETRY}x gagal kirim.`, 'warning');
+      }
+    }
+
+    function clearOfflineQueue() {
+      try {
+        localStorage.removeItem(OFFLINE_QUEUE_KEY);
+        if (typeof updateSyncStatus === 'function') {
+          updateSyncStatus('online', 'Antrean lokal dibersihkan');
+        }
+        if (typeof showToast === 'function') {
+          showToast('Antrean sinkronisasi offline berhasil dibersihkan.', 'success');
+        }
+      } catch (e) {
+        console.warn('Gagal membersihkan antrean offline:', e);
       }
     }
 
@@ -491,6 +527,8 @@
           stopAutoSyncScheduler();
           return;
         }
+        // Jangan hit server GAS saat tab browser sedang disembunyikan / tidak aktif
+        if (document.hidden) return;
         if (appData.config.modeAplikasi === 'REAL' && syncStatus.state !== 'syncing') {
           quickSyncFromGasBackend(false);
         }
@@ -785,6 +823,11 @@
           showToast(`Berhasil menarik ${appData.pendudukAktif.length} data penduduk aktif dari Google Sheets!`, 'success');
         }
         renderApp();
+
+        // Muat indeks foto Drive di latar belakang tanpa memblokir tampilan awal
+        if (typeof loadDriveIndexLazy === 'function') {
+          loadDriveIndexLazy(gasUrl);
+        }
         return true;
       } else {
         updateSyncStatus('offline', 'Menggunakan Cache Lokal (Cloud belum merespon)');
@@ -796,10 +839,58 @@
       }
     }
 
+    // Lazy-load indeks foto Google Drive di latar belakang setelah data penduduk tampil
+    async function loadDriveIndexLazy(gasUrlOverride) {
+      if (window.__isLoadingDriveIndex) return;
+      window.__isLoadingDriveIndex = true;
+      try {
+        const gasUrl = gasUrlOverride || (appData && appData.config && appData.config.gasWebAppUrl) || DEFAULT_GAS_WEB_APP_URL;
+        const folderId = (appData && appData.config && appData.config.driveMainFolderId) || '';
+        const sep = gasUrl.includes('?') ? '&' : '?';
+        const url = `${gasUrl}${sep}action=getDriveIndex${folderId ? '&mainFolderId=' + encodeURIComponent(folderId) : ''}&t=${Date.now()}`;
+
+        const r = await fetch(url);
+        const res = await r.json();
+        if (res && res.status === 'success' && res.photoUrlMap && typeof res.photoUrlMap === 'object') {
+          const entries = Object.entries(res.photoUrlMap);
+          if (entries.length > 0) {
+            appData.photoUrlMap = { ...(appData.photoUrlMap || {}), ...res.photoUrlMap };
+            entries.forEach(([k, v]) => {
+              if (typeof registerDriveFileMapping === 'function') {
+                registerDriveFileMapping(k, v);
+              } else {
+                const idxMapObj = (typeof driveFileIndexMap === 'object' && driveFileIndexMap) ? driveFileIndexMap : {};
+                idxMapObj[k] = v;
+                idxMapObj[k.toLowerCase()] = v;
+                const fname = k.split('/').pop();
+                if (fname) {
+                  idxMapObj[fname] = v;
+                  idxMapObj[fname.toLowerCase()] = v;
+                }
+              }
+            });
+            saveLocalCache();
+            renderApp();
+          }
+        }
+      } catch (err) {
+        console.warn('Lazy load indeks foto Drive dilewati:', err);
+      } finally {
+        window.__isLoadingDriveIndex = false;
+      }
+    }
+
     async function quickSyncFromGasBackend(showFeedback = false) {
       if (appData?.config?.modeAplikasi === 'DEMO') return false;
       const gasUrl = appData?.config?.gasWebAppUrl || DEFAULT_GAS_WEB_APP_URL;
       if (!gasUrl) return false;
+
+      // Jangan memicu loadFromGasBackend (5.973 jiwa) hanya karena indeks foto belum termuat!
+      // Cukup cek apakah data penduduk inti masih kosong.
+      const belumAdaPenduduk = !Array.isArray(appData?.pendudukAktif) || appData.pendudukAktif.length === 0;
+      if (belumAdaPenduduk) {
+        return await loadFromGasBackend(showFeedback);
+      }
 
       if (typeof driveFileIndexMap === 'object' && Object.keys(driveFileIndexMap).length === 0) {
         if (appData?.photoUrlMap && typeof appData.photoUrlMap === 'object' && Object.keys(appData.photoUrlMap).length > 0) {
@@ -811,10 +902,10 @@
               driveFileIndexMap[k.toLowerCase()] = v;
             }
           });
-        } else {
-          return await loadFromGasBackend(showFeedback);
+        } else if (typeof loadDriveIndexLazy === 'function') {
+          loadDriveIndexLazy(gasUrl);
         }
-      }     
+      }
       
       if (typeof syncStatus !== 'undefined' && syncStatus.state === 'syncing') {
         return false;
