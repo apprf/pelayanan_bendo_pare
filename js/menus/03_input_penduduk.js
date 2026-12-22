@@ -643,12 +643,12 @@
               <button type="button" onclick="switchTab('master_penduduk')" class="px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-50">
                 Kembali ke Master
               </button>
-            </div>
-            <button type="button" onclick="clearFormPendudukDraft('${uiState.inputMode}')"
+              <button type="button" onclick="clearFormPendudukDraft('${uiState.inputMode}')"
               class="px-3.5 py-2.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-700 text-xs font-bold transition inline-flex items-center gap-1.5">
               <i class="fa-solid fa-eraser"></i>
               <span>Clear Form (${uiState.inputMode === 'kk' ? 'Mode 1 KK' : 'Individu'})</span>
-            </button>
+            </button>  
+            </div>
           </div>
 
           ${isEditingKkMember ? `

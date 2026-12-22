@@ -767,7 +767,8 @@
         ...found,
         scopeType: found.scopeType || 'ALL',
         scopeValues: Array.isArray(found.scopeValues) ? found.scopeValues : ['ALL'],
-        allowedMenus: Array.isArray(found.allowedMenus) ? found.allowedMenus : ALL_MENU_ITEMS.map(m => m.id)
+        allowedMenus: Array.isArray(found.allowedMenus) ? found.allowedMenus : ALL_MENU_ITEMS.map(m => m.id),
+        allowedRegisters: Array.isArray(found.allowedRegisters) ? found.allowedRegisters : ['pelayanan', 'keluar', 'masuk', 'sk', 'waris', 'custom']
       } : {
         id: '',
         username: '',
@@ -779,6 +780,7 @@
         scopeType: 'ALL',
         scopeValues: ['ALL'],
         allowedMenus: ['beranda', 'master_penduduk', 'input_penduduk', 'permohonan_rtrw', 'profil_saya'],
+        allowedRegisters: ['pelayanan', 'keluar', 'masuk', 'sk', 'waris', 'custom'],
         canVerifyPenduduk: false,
         canManagePengumuman: false,
         canManageStruktur: false,
@@ -863,6 +865,27 @@
             </div>
           </div>
 
+          <!-- 2b. Centang Hak Akses Sub-Register Surat & Arsip -->
+          <div class="p-3.5 rounded-xl bg-violet-50/60 border border-violet-200 space-y-2">
+            <div class="text-xs font-extrabold text-violet-900">2b. Hak Akses Sub-Register Surat & Arsip</div>
+            <div class="text-[11px] text-violet-700/80">Pilih buku register mana saja yang boleh dibuka oleh akun ini (jika menu <em>Register Surat & Arsip</em> dicentang).</div>
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
+              ${[
+                { id: 'pelayanan', label: 'Surat Pelayanan' },
+                { id: 'keluar', label: 'Surat Keluar Desa' },
+                { id: 'masuk', label: 'Surat Masuk Desa' },
+                { id: 'sk', label: 'Surat Keputusan (SK)' },
+                { id: 'waris', label: 'Register Waris' },
+                { id: 'nikah', label: 'Register Nikah' }
+              ].map(r => `
+                <label class="flex items-center gap-2 text-xs cursor-pointer">
+                  <input type="checkbox" name="usrAllowedRegisters" value="${r.id}" ${(u.allowedRegisters || ['pelayanan', 'keluar', 'masuk', 'sk', 'waris', 'custom']).includes(r.id) ? 'checked' : ''} class="w-4 h-4 rounded text-violet-600" />
+                  <span>${escapeHtml(r.label)}</span>
+                </label>
+              `).join('')}
+            </div>
+          </div>
+
           <!-- 3, 4 & 5. Hak Khusus Verifikasi, Pengumuman & Struktur Desa -->
           <div class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
             <label class="flex items-center gap-2.5 text-xs font-bold text-slate-800 cursor-pointer">
@@ -923,6 +946,8 @@
         ? ['ALL']
         : Array.from(document.querySelectorAll('input[name="usrScopeVals"]:checked')).map(cb => cb.value);
       const allowedMenus = Array.from(document.querySelectorAll('input[name="usrAllowedMenus"]:checked')).map(cb => cb.value);
+      const allowedRegisters = Array.from(document.querySelectorAll('input[name="usrAllowedRegisters"]:checked')).map(cb => cb.value);
+      const allRegisterIds = ['pelayanan', 'keluar', 'masuk', 'sk', 'waris', 'nikah'];
       const role = document.getElementById('usrRole').value;
       const nik = document.getElementById('usrNik').value.trim();
 
@@ -936,6 +961,7 @@
         scopeType,
         scopeValues,
         allowedMenus: role === 'admin_lengkap' ? ALL_MENU_ITEMS.map(m => m.id) : allowedMenus,
+        allowedRegisters: role === 'admin_lengkap' ? allRegisterIds : allowedRegisters,
         canVerifyPenduduk: role === 'admin_lengkap' ? true : document.getElementById('usrCanVerify').checked,
         canManagePengumuman: role === 'admin_lengkap' ? true : document.getElementById('usrCanPengumuman').checked,
         canManageStruktur: role === 'admin_lengkap' ? true : document.getElementById('usrCanStruktur').checked,
@@ -1098,4 +1124,3 @@
       await syncAppStateTabs({ APP_USERS: appData.users });
       showToast(`Akun pengguna "${targetUser ? targetUser.nama : userId}" dihapus dari APP_USERS.`, 'info');
     }
-

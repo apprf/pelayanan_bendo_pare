@@ -552,19 +552,40 @@
     /*************************************************************************
      * 4. MESIN SINKRONISASI CLOUD-FIRST KE GOOGLE APPS SCRIPT (Code.gs)
      *************************************************************************/
+    let __gasPostQueue = Promise.resolve();
+
     async function postToGasDirect(payload) {
       const gasUrl = appData.config.gasWebAppUrl || DEFAULT_GAS_WEB_APP_URL;
-      const response = await fetch(gasUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(payload)
-      });
-      const text = await response.text();
-      try {
-        return JSON.parse(text);
-      } catch (e) {
-        return { status: response.ok ? 'success' : 'error', raw: text };
-      }
+
+      const executeWithRetry = async () => {
+        const MAX_BUSY_RETRY = 2;
+        for (let attempt = 0; attempt <= MAX_BUSY_RETRY; attempt++) {
+          const response = await fetch(gasUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(payload)
+          });
+          const text = await response.text();
+          let parsed;
+          try {
+            parsed = JSON.parse(text);
+          } catch (e) {
+            parsed = { status: response.ok ? 'success' : 'error', raw: text };
+          }
+
+          const isBusy = parsed && parsed.status === 'error' && /sibuk|antrean|lock/i.test(String(parsed.message || ''));
+          if (isBusy && attempt < MAX_BUSY_RETRY) {
+            await new Promise(r => setTimeout(r, 1500 * (attempt + 1)));
+            continue;
+          }
+          return parsed;
+        }
+      };
+
+      // Antrekan semua request POST dari tab browser yang sama agar tidak tumpang tindih
+      const queuedPromise = __gasPostQueue.then(executeWithRetry, executeWithRetry);
+      __gasPostQueue = queuedPromise.catch(() => {});
+      return queuedPromise;
     }
 
     async function sendToGasBackend(payload, silent = false) {
@@ -789,11 +810,18 @@
             }
           }, true);
         } else {
+          const prevPengumumanDesa = Array.isArray(appData?.config?.pengumumanDesa) ? appData.config.pengumumanDesa : [];
+          const cloudPengumumanDesa = Array.isArray(d.config.pengumumanDesa) ? d.config.pengumumanDesa : null;
+
           appData.config = {
             ...getDefaultConfig(),
             ...appData.config,
             ...d.config,
             modeAplikasi: 'REAL',
+            // Pengaman: jangan sampai pengumuman lokal hilang jika balikan cloud sementara kosong
+            pengumumanDesa: (cloudPengumumanDesa && cloudPengumumanDesa.length > 0)
+              ? cloudPengumumanDesa
+              : prevPengumumanDesa,
             loginTheme: {
               ...getDefaultConfig().loginTheme,
               ...(d.config.loginTheme || {})
@@ -1175,7 +1203,7 @@
           </div>
           <button type="button"
             ${isSyncing ? 'disabled' : ''}
-            onclick="if (!syncStatus || syncStatus.state !== 'syncing') { if (typeof quickSyncFromGasBackend === 'function') quickSyncFromGasBackend(true); }"
+            onclick="if (!syncStatus || syncStatus.state !== 'syncing') { if (typeof loadFromGasBackend === 'function') loadFromGasBackend(true); }"
             title="${isSyncing ? 'Sedang menyinkronkan...' : 'Sinkronisasi manual sekarang'}"
             class="px-2.5 py-1 rounded-lg border text-[10px] font-bold inline-flex items-center gap-1.5 transition shrink-0 ${btnClass}">
             <i class="fa-solid ${iconClass}"></i>

@@ -33,14 +33,20 @@
 
       const f = uiState.masterSortField;
       const asc = uiState.masterSortAsc ? 1 : -1;
-      list = [...list].sort((a, b) => {
-        const va = a[f] || '';
-        const vb = b[f] || '';
-        if (f === 'No Urut' || f === 'Umur') {
-          return ((parseInt(va, 10) || 0) - (parseInt(vb, 10) || 0)) * asc;
-        }
-        return String(va).localeCompare(String(vb)) * asc;
-      });
+
+      // Default: ikuti urutan asli dari backend/sheet untuk Aktif, Pindah, maupun Meninggal.
+      // Hanya lakukan sort ulang jika user sudah mengklik header kolom secara manual.
+      const pakaiSortManual = Boolean(f) && (f !== 'No Urut' || !uiState.masterSortAsc);
+      if (pakaiSortManual) {
+        list = [...list].sort((a, b) => {
+          const va = a[f] || '';
+          const vb = b[f] || '';
+          if (f === 'No Urut' || f === 'Umur') {
+            return ((parseInt(va, 10) || 0) - (parseInt(vb, 10) || 0)) * asc;
+          }
+          return String(va).localeCompare(String(vb)) * asc;
+        });
+      }
 
       return list;
     }
@@ -286,15 +292,15 @@
 
           <!-- 3 Sub-Tabs Database (Scrollable di layar kecil) -->
           <div class="flex items-center gap-2 overflow-x-auto pb-1">
-            <button type="button" onclick="uiState.masterSubTab='aktif'; uiState.masterPage=1; renderApp();"
+            <button type="button" onclick="uiState.masterSubTab='aktif'; uiState.masterPage=1; uiState.masterSortField='No Urut'; uiState.masterSortAsc=true; renderApp();"
               class="shrink-0 px-4 py-2.5 rounded-xl text-xs font-bold transition ${uiState.masterSubTab === 'aktif' ? 'bg-emerald-600 text-white shadow' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'}">
               <i class="fa-solid fa-user-check mr-1"></i> Penduduk Aktif (${filterByUserScope(appData.pendudukAktif).length})
             </button>
-            <button type="button" onclick="uiState.masterSubTab='pindah'; uiState.masterPage=1; renderApp();"
+            <button type="button" onclick="uiState.masterSubTab='pindah'; uiState.masterPage=1; uiState.masterSortField='No Urut'; uiState.masterSortAsc=true; renderApp();"
               class="shrink-0 px-4 py-2.5 rounded-xl text-xs font-bold transition ${uiState.masterSubTab === 'pindah' ? 'bg-amber-600 text-white shadow' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'}">
               <i class="fa-solid fa-truck-moving mr-1"></i> Database Pindah (${filterByUserScope(appData.pendudukPindah).length})
             </button>
-            <button type="button" onclick="uiState.masterSubTab='meninggal'; uiState.masterPage=1; renderApp();"
+            <button type="button" onclick="uiState.masterSubTab='meninggal'; uiState.masterPage=1; uiState.masterSortField='No Urut'; uiState.masterSortAsc=true; renderApp();"
               class="shrink-0 px-4 py-2.5 rounded-xl text-xs font-bold transition ${uiState.masterSubTab === 'meninggal' ? 'bg-slate-800 text-white shadow' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'}">
               <i class="fa-solid fa-book-skull mr-1"></i> Database Meninggal (${filterByUserScope(appData.pendudukMeninggal).length})
             </button>

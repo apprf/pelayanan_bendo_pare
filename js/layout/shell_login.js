@@ -272,6 +272,7 @@
         case 'mutasi_penduduk': activeContentHtml = renderMutasiPendudukView(); break;
         case 'laporan_penduduk': activeContentHtml = renderLaporanPendudukView(); break;
         case 'persuratan': activeContentHtml = renderPersuratanPage(); break;
+        case 'register_arsip': activeContentHtml = renderRegisterArsipView(); break;
         case 'permohonan_rtrw': activeContentHtml = renderPermohonanRtRwPage(); break;
         case 'struktur_desa': activeContentHtml = renderStrukturDesaView(); break;
         case 'profil_saya': activeContentHtml = renderProfilSayaView(); break;
@@ -316,7 +317,7 @@
             <button
               type="button"
               id="headerManualSyncBtn"
-              onclick="if (!syncStatus || syncStatus.state !== 'syncing') { if (typeof quickSyncFromGasBackend === 'function') quickSyncFromGasBackend(true); }"
+              onclick="if (!syncStatus || syncStatus.state !== 'syncing') { if (typeof loadFromGasBackend === 'function') loadFromGasBackend(true); }"
               class="w-9 h-9 rounded-xl border flex items-center justify-center transition shrink-0 ${
                 (syncStatus && syncStatus.state === 'syncing')
                   ? 'bg-sky-50 text-sky-700 border-sky-200 cursor-wait'

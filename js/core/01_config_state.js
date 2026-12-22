@@ -200,6 +200,7 @@
       { id: 'mutasi_penduduk', label: 'Mutasi Penduduk', icon: 'fa-right-left' },
       { id: 'laporan_penduduk', label: 'Laporan Rekap', icon: 'fa-chart-pie' },
       { id: 'persuratan', label: 'Persuratan Desa', icon: 'fa-file-signature' },
+      { id: 'register_arsip', label: 'Register Surat & Arsip', icon: 'fa-book-bookmark' },
       { id: 'permohonan_rtrw', label: 'Permohonan RT/RW', icon: 'fa-envelope-open-text' },
       { id: 'struktur_desa', label: 'Struktur Desa', icon: 'fa-sitemap' },
       { id: 'profil_saya', label: 'Profil Saya', icon: 'fa-id-badge' },
