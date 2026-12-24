@@ -144,7 +144,7 @@
       '{{CALON_NAMA}}', '{{CALON_NIK}}', '{{CALON_TTL}}', '{{CALON_AGAMA}}', '{{CALON_PEKERJAAN}}', '{{CALON_ALAMAT}}'
     ];
 
-// Pilihan Master Dropdown Bawaan + Ekstensi Dinamis
+    // Pilihan Master Dropdown Bawaan + Ekstensi Dinamis
     const DEFAULT_MASTER_OPTIONS = {
       ASAL_PENDUDUK: ['Penduduk Asli', 'Penduduk Pendatang', 'Penduduk Asli di Luar Wilayah', 'Kelahiran Baru'],
       STATUS_PENDUDUK: ['Aktif', 'Meninggal', 'Pindah'],

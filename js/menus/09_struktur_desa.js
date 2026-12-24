@@ -221,10 +221,6 @@
       }
     }
     
-    // =========================================================================
-    // POIN 2: CEK HAK AKSES INPUT 55 KOLOM UNTUK TOMBOL EDIT MASTER PENDUDUK
-    // =========================================================================
-
     /*************************************************************************
      * 17. MODUL STRUKTUR DESA (10 KATEGORI LEMBAGA + SINKRON FOTO DRIVE)
      *************************************************************************/
@@ -325,13 +321,17 @@
               const wargaDb = s.nik ? appData.pendudukAktif.find(p => String(p['NIK']) === String(s.nik)) : null;
               const rawPhoto = s.foto || (wargaDb ? getIndividuPhotoRaw(wargaDb) : (s.nik ? `FOTO_INDIVIDU/${s.nik}.jpg` : ''));
               const photoUrl = resolveDriveImageUrl(rawPhoto, 'user');
+              const alamatDb = wargaDb
+                ? [wargaDb['DUSUN'] ? `Dsn. ${wargaDb['DUSUN']}` : '', wargaDb['RT/RW'] ? `RT/RW ${wargaDb['RT/RW']}` : ''].filter(Boolean).join(', ')
+                : '';
+              const alamatTampil = s.alamat || alamatDb || '-';
               return `
                 <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex flex-col items-center text-center relative">
                   <span class="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-extrabold mb-3">${escapeHtml(s.kategori)}</span>
                   <img src="${escapeHtml(photoUrl)}" alt="Foto Pengurus" class="w-20 h-20 rounded-2xl object-cover border border-slate-200 mb-3 bg-slate-100" onerror="this.src='https://placehold.co/150x150/e2e8f0/475569?text=PENGURUS'" />
                   <h3 class="text-sm font-extrabold text-slate-900">${escapeHtml(s.nama)}</h3>
                   <div class="text-xs font-semibold text-emerald-700 mt-0.5">${escapeHtml(s.jabatan)}</div>
-                  <div class="text-[11px] font-mono text-slate-400 mt-1">NIK: ${escapeHtml(s.nik || '-')}</div>
+                  <div class="text-[11px] text-slate-500 mt-1"><i class="fa-solid fa-location-dot text-slate-400 mr-1"></i>${escapeHtml(alamatTampil)}</div>
                   ${s.noHp ? (() => {
                     const waUrl = formatNoHpKeWhatsapp(s.noHp);
                     const pesanAwal = encodeURIComponent(`Halo ${s.nama || 'Bapak/Ibu'}, izin menghubungi terkait ${s.jabatan || 'pelayanan desa'}.`);
@@ -412,6 +412,11 @@
             <input id="strNama" type="text" required value="${escapeHtml(existing ? existing.nama : '')}" placeholder="Otomatis dari database atau ketik manual"
               class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs uppercase font-bold" />
           </div>
+          <div>
+            <label class="block text-xs font-bold mb-1">Alamat (Dusun, RT/RW)</label>
+            <input id="strAlamat" type="text" value="${escapeHtml(existing ? (existing.alamat || '') : '')}" placeholder="Otomatis dari database (Dusun & RT/RW) atau ketik manual"
+              class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
+          </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-bold mb-1">Jabatan *</label>
@@ -483,10 +488,19 @@
 
       const nikInp = document.getElementById('strNik');
       const namaInp = document.getElementById('strNama');
+      const alamatInp = document.getElementById('strAlamat');
       const hpInp = document.getElementById('strHp');
 
       if (nikInp) nikInp.value = w['NIK'] || '';
       if (namaInp) namaInp.value = w['NAMA'] || '';
+      if (alamatInp) {
+        const dusun = String(w['DUSUN'] || '').trim();
+        const rtrw = String(w['RT/RW'] || '').trim();
+        alamatInp.value = [
+          dusun ? `Dsn. ${dusun}` : '',
+          rtrw ? `RT/RW ${rtrw}` : ''
+        ].filter(Boolean).join(', ');
+      }
       if (hpInp && w['NO. HP']) hpInp.value = w['NO. HP'];
       showToast(`Data pengurus diisi dari database: ${w['NAMA']}`, 'success');
     }
@@ -508,6 +522,7 @@
         kategori: document.getElementById('strKategori').value,
         nik,
         nama: document.getElementById('strNama').value.trim().toUpperCase(),
+        alamat: (document.getElementById('strAlamat')?.value || '').trim(),
         jabatan: document.getElementById('strJabatan').value.trim(),
         noHp: document.getElementById('strHp').value.trim(),
         foto: autoFoto

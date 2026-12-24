@@ -758,10 +758,16 @@
           appData.pendudukAktif = rawAktif.map((row, i) => normalizePendudukRow(row, i + 1));
         }
         if (Array.isArray(d.pendudukPindah)) {
-          appData.pendudukPindah = d.pendudukPindah.map((row, i) => normalizePendudukRow(row, i + 1));
+          appData.pendudukPindah = d.pendudukPindah.map((row, i) => ({
+            ...row,
+            ...normalizePendudukRow(row, i + 1)
+          }));
         }
         if (Array.isArray(d.pendudukMeninggal)) {
-          appData.pendudukMeninggal = d.pendudukMeninggal.map((row, i) => normalizePendudukRow(row, i + 1));
+          appData.pendudukMeninggal = d.pendudukMeninggal.map((row, i) => ({
+            ...row,
+            ...normalizePendudukRow(row, i + 1)
+          }));
         }
         if (Array.isArray(d.arsipSurat)) appData.arsipSurat = d.arsipSurat;
         if (Array.isArray(d.permohonanSurat)) appData.permohonanSurat = d.permohonanSurat;

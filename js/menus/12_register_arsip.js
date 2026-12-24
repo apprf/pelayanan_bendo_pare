@@ -267,6 +267,7 @@ function autoFillPemohonByNik(nikInput) {
     alamatEl.value = combined || String(found['ALAMAT LENGKAP ASAL'] || '').trim();
   }
 
+  if (typeof saveRegisterDraftSnapshot === 'function') saveRegisterDraftSnapshot();
   if (typeof showToast === 'function') {
     showToast(`Data penduduk ditemukan: ${found.NAMA}`, 'success');
   }
@@ -317,6 +318,7 @@ function autoFillNikahByNik(role, nikInput) {
     alamatEl.value = parts.join(', ') || String(found['ALAMAT LENGKAP ASAL'] || '').trim();
   }
 
+  if (typeof saveRegisterDraftSnapshot === 'function') saveRegisterDraftSnapshot();
   if (typeof showToast === 'function') {
     showToast(`Data ${role} ditemukan: ${found.NAMA}`, 'success');
   }
@@ -362,6 +364,9 @@ function renderRegisterArsipView() {
     ensureRegisterState();
     // Tarik otomatis dari sheet sesuai tab aktif (Pelayanan / Surat Keluar Desa)
     ensureActiveRegisterSyncedOnce();
+    setTimeout(() => {
+      if (typeof restoreRegisterDraftIfAny === 'function') restoreRegisterDraftIfAny();
+    }, 0);
     const allowedTabs = getAllowedRegisterTabs();
     if (allowedTabs.length === 0) {
         return `<div class="bg-white rounded-2xl p-8 border border-slate-200 text-center text-slate-500">Anda belum memiliki hak akses ke kategori register mana pun. Hubungi Admin Desa.</div>`;
@@ -765,7 +770,7 @@ function renderRegisterArsipView() {
             <thead class="bg-slate-900 text-white uppercase text-[11px]">
               <tr>
                 ${isNikah
-                  ? `<th class="py-3 px-3">No. Urut</th><th class="py-3 px-3">Tgl Surat</th><th class="py-3 px-3">Calon Suami & Istri</th><th class="py-3 px-3">Tgl Menikah & Tempat Akad</th>`
+                  ? `<th class="py-3 px-3">No. Register</th><th class="py-3 px-3">Tgl Surat</th><th class="py-3 px-3">Calon Suami & Istri</th><th class="py-3 px-3">Tgl Menikah & Tempat Akad</th>`
                   : isWaris
                   ? `<th class="py-3 px-3">Nomor Surat</th><th class="py-3 px-3">Almarhum / Almarhumah & Suami / Istri</th><th class="py-3 px-3 text-center">Jumlah Ahli Waris</th>`
                   : isSk
@@ -787,7 +792,7 @@ function renderRegisterArsipView() {
               ` : pageSlice.map(item => `
                 <tr class="hover:bg-slate-50 transition">
                   ${isNikah
-                    ? `<td class="py-3 px-3 font-mono font-bold text-rose-700 whitespace-nowrap">${escapeHtml(item.noUrutTampil || String(item.noUtama || '-'))}</td>
+                    ? `<td class="py-3 px-3 font-mono font-bold text-rose-700 whitespace-nowrap">${escapeHtml(item.nomorUtuh || item.noRegister || item.noUrutTampil || String(item.noUtama || '-'))}</td>
                        <td class="py-3 px-3 whitespace-nowrap">${escapeHtml(item.tglSurat || '-')}</td>
                        <td class="py-3 px-3">
                          <div class="font-bold text-slate-900">${escapeHtml(item.namaSuami || item.isiSurat || '-')}</div>
@@ -949,6 +954,7 @@ function resetRegisterForm() {
     stopRegLiveCamera();
     regPhotoBuffer = "";
     isRegSubNomorActive = false;
+    if (typeof clearRegisterDraftCurrent === 'function') clearRegisterDraftCurrent();
     renderApp();
 }
 
@@ -1075,6 +1081,7 @@ async function saveRegisterItem(e) {
 
   if (typeof saveLocalCache === 'function') saveLocalCache();
   clearRegPhoto();
+  if (typeof clearRegisterDraftCurrent === 'function') clearRegisterDraftCurrent();
   renderApp();
 
   // Pemanggilan otomatis ke Kode.js agar langsung masuk ke tab RIWAYAT SURAT
@@ -1219,9 +1226,9 @@ async function deleteRegisterItem(id) {
       const res = await postToGasDirect({
         action: 'deleteRegisterItem',
         jenis: target.jenis,
-        nomorUtuh: target.nomorUtuh || target.nomorManual || '',
+        nomorUtuh: target.nomorUtuh || target.noRegister || target.nomorManual || '',
         tglSurat: target.tglSurat || '',
-        isiSurat: target.isiSurat || ''
+        isiSurat: target.namaSuami || target.isiSurat || ''
       });
       if (res && res.status === 'success') {
         showToast('Data register dihapus dari aplikasi & Google Sheets.', 'success');
@@ -2406,4 +2413,66 @@ function stopRegLiveCamera() {
     }
     const box = document.getElementById("regCameraBox");
     if (box) box.classList.add("hidden");
+}
+
+// ===== AUTO-DRAFT GLOBAL UNTUK SEMUA TAB REGISTER SURAT =====
+window.__draftRegister = window.__draftRegister || {};
+
+function saveRegisterDraftSnapshot() {
+    const tabKey = typeof activeRegisterTab !== "undefined" ? activeRegisterTab : "pelayanan";
+    window.__draftRegister[tabKey] = window.__draftRegister[tabKey] || {};
+    const draft = window.__draftRegister[tabKey];
+    document.querySelectorAll('[id^="reg"]').forEach((el) => {
+        if (el.type === "file" || el.id === "regSearchInput" || el.id === "regTabDropdown") return;
+        draft[el.id] = el.type === "checkbox" ? el.checked : el.value;
+    });
+    const anakInputs = document.querySelectorAll('input[name="regWarisNamaAnak"]');
+    if (anakInputs.length > 0) {
+        draft.__warisAnakList = Array.from(anakInputs).map((el) => el.value);
+    }
+}
+
+(function initRegisterAutoDraftListener() {
+    if (window.__regAutoDraftBound) return;
+    window.__regAutoDraftBound = true;
+    const saveDraft = (e) => {
+        const el = e.target;
+        if (!el) return;
+        const tabKey = typeof activeRegisterTab !== "undefined" ? activeRegisterTab : "pelayanan";
+        window.__draftRegister[tabKey] = window.__draftRegister[tabKey] || {};
+        if (el.name === "regWarisNamaAnak") {
+            const anakInputs = document.querySelectorAll('input[name="regWarisNamaAnak"]');
+            window.__draftRegister[tabKey].__warisAnakList = Array.from(anakInputs).map((inp) => inp.value);
+            return;
+        }
+        if (!el.id || !el.id.startsWith("reg")) return;
+        if (el.type === "file" || el.id === "regSearchInput" || el.id === "regTabDropdown") return;
+        window.__draftRegister[tabKey][el.id] = el.type === "checkbox" ? el.checked : el.value;
+    };
+    document.addEventListener("input", saveDraft, true);
+    document.addEventListener("change", saveDraft, true);
+})();
+
+function restoreRegisterDraftIfAny() {
+    const tabKey = typeof activeRegisterTab !== "undefined" ? activeRegisterTab : "pelayanan";
+    const draft = window.__draftRegister && window.__draftRegister[tabKey];
+    if (!draft) return;
+    Object.entries(draft).forEach(([id, val]) => {
+        if (id === "__warisAnakList") return;
+        const el = document.getElementById(id);
+        if (!el || el.type === "file" || id === "regSearchInput" || id === "regTabDropdown") return;
+        if (el.type === "checkbox") el.checked = Boolean(val);
+        else if (val !== undefined && val !== null) el.value = val;
+    });
+    if (tabKey === "waris" && typeof renderWarisAnakInputs === "function") {
+        const jml = draft.regJumlahAnak || 0;
+        const list = Array.isArray(draft.__warisAnakList) ? draft.__warisAnakList : [];
+        if (Number(jml) > 0) renderWarisAnakInputs(jml, list);
+    }
+    if (typeof updateRegPreviewNumber === "function") updateRegPreviewNumber();
+}
+
+function clearRegisterDraftCurrent() {
+    const tabKey = typeof activeRegisterTab !== "undefined" ? activeRegisterTab : "pelayanan";
+    if (window.__draftRegister) delete window.__draftRegister[tabKey];
 }

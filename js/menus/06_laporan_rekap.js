@@ -166,8 +166,60 @@
       drillDownRegistry = {};
       const data = getFilteredLaporanPenduduk();
       const f = uiState.laporanFilter;
-      const dusunOptions = [...new Set(appData.wilayah.map(w => w.dusun))];
-      const rtrwOptions = [...new Set(appData.wilayah.flatMap(w => w.rtList))];
+      const wilayahList = Array.isArray(appData?.wilayah) ? appData.wilayah : [];
+
+      const scopeType = String(currentUser?.scopeType || 'ALL').toUpperCase();
+      const scopeValues = Array.isArray(currentUser?.scopeValues)
+        ? currentUser.scopeValues.map(v => String(v || '').trim().toUpperCase()).filter(Boolean)
+        : [];
+      const isGlobalScope = !currentUser || currentUser.role === 'admin_lengkap' || scopeType === 'ALL' || scopeValues.includes('ALL');
+
+      const normRw = (rw) => {
+        const s = String(rw || '').trim().toUpperCase();
+        return /^\d+$/.test(s) ? s.padStart(3, '0') : s;
+      };
+
+      const dusunSet = new Set();
+      const rtrwSet = new Set();
+
+      wilayahList.forEach(w => {
+        const wDusun = String(w.dusun || '').trim().toUpperCase();
+        const rtList = Array.isArray(w.rtList) ? w.rtList : [];
+        if (isGlobalScope) {
+          if (wDusun) dusunSet.add(wDusun);
+          rtList.forEach(rt => rtrwSet.add(String(rt || '').trim().toUpperCase()));
+          return;
+        }
+        if (scopeType === 'DUSUN') {
+          if (scopeValues.includes(wDusun)) {
+            dusunSet.add(wDusun);
+            rtList.forEach(rt => rtrwSet.add(String(rt || '').trim().toUpperCase()));
+          }
+        } else if (scopeType === 'RW') {
+          rtList.forEach(rtRaw => {
+            const rtClean = String(rtRaw || '').trim().toUpperCase();
+            const rwPart = rtClean.includes('/') ? normRw(rtClean.split('/')[1]) : normRw(w.rw);
+            if (scopeValues.includes(`${wDusun}|${rwPart}`)) {
+              dusunSet.add(wDusun);
+              rtrwSet.add(rtClean);
+            }
+          });
+        } else if (scopeType === 'RTRW') {
+          rtList.forEach(rtRaw => {
+            const rtClean = String(rtRaw || '').trim().toUpperCase();
+            if (scopeValues.includes(`${wDusun}|${rtClean}`)) {
+              dusunSet.add(wDusun);
+              rtrwSet.add(rtClean);
+            }
+          });
+        }
+      });
+
+      const dusunOptions = [...dusunSet];
+      const rtrwOptions = [...rtrwSet];
+
+      if (!isGlobalScope && dusunOptions.length === 1) f.dusun = dusunOptions[0];
+      if (!isGlobalScope && rtrwOptions.length === 1) f.rtrw = rtrwOptions[0];
 
       // 1. Data Penduduk (KK vs Anggota Keluarga) — Sinkron 100% dengan Hitungan Unique No. KK
       const kkMapLaporan = new Map();
@@ -296,11 +348,11 @@
                 ${DEFAULT_MASTER_OPTIONS.ASAL_PENDUDUK.map(a => `<option value="${a}" ${f.asal === a ? 'selected' : ''}>${a}</option>`).join('')}
               </select>
               <select onchange="uiState.laporanFilter.dusun=this.value; renderApp();" class="px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
-                <option value="">Semua Dusun</option>
+                ${(isGlobalScope || dusunOptions.length > 1) ? `<option value="">Semua Dusun</option>` : ''}
                 ${dusunOptions.map(d => `<option value="${escapeHtml(d)}" ${f.dusun === d ? 'selected' : ''}>${escapeHtml(d)}</option>`).join('')}
               </select>
               <select onchange="uiState.laporanFilter.rtrw=this.value; renderApp();" class="px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
-                <option value="">Semua RT/RW</option>
+                ${(isGlobalScope || rtrwOptions.length > 1) ? `<option value="">Semua RT/RW</option>` : ''}
                 ${rtrwOptions.map(rt => `<option value="${escapeHtml(rt)}" ${f.rtrw === rt ? 'selected' : ''}>RT/RW ${escapeHtml(rt)}</option>`).join('')}
               </select>
             </div>

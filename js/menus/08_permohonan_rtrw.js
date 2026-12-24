@@ -781,8 +781,57 @@
       const bisaHapus = typeof canUserHapusPermohonan === 'function' ? canUserHapusPermohonan() : false;
       const list = filterByUserScope(appData.permohonanSurat);
       const infoList = filterByUserScope(appData.permohonanKeRtRw);
-      const dusunOptions = [...new Set(appData.wilayah.map(w => w.dusun))];
-      const rtrwOptions = [...new Set(appData.wilayah.flatMap(w => w.rtList))];
+      const wilayahList = Array.isArray(appData?.wilayah) ? appData.wilayah : [];
+
+      const scopeType = String(currentUser?.scopeType || 'ALL').toUpperCase();
+      const scopeValues = Array.isArray(currentUser?.scopeValues)
+        ? currentUser.scopeValues.map(v => String(v || '').trim().toUpperCase()).filter(Boolean)
+        : [];
+      const isGlobalScope = !currentUser || currentUser.role === 'admin_lengkap' || scopeType === 'ALL' || scopeValues.includes('ALL');
+
+      const normRw = (rw) => {
+        const s = String(rw || '').trim().toUpperCase();
+        return /^\d+$/.test(s) ? s.padStart(3, '0') : s;
+      };
+
+      const dusunSet = new Set();
+      const rtrwSet = new Set();
+
+      wilayahList.forEach(w => {
+        const wDusun = String(w.dusun || '').trim().toUpperCase();
+        const rtList = Array.isArray(w.rtList) ? w.rtList : [];
+        if (isGlobalScope) {
+          if (wDusun) dusunSet.add(wDusun);
+          rtList.forEach(rt => rtrwSet.add(String(rt || '').trim().toUpperCase()));
+          return;
+        }
+        if (scopeType === 'DUSUN') {
+          if (scopeValues.includes(wDusun)) {
+            dusunSet.add(wDusun);
+            rtList.forEach(rt => rtrwSet.add(String(rt || '').trim().toUpperCase()));
+          }
+        } else if (scopeType === 'RW') {
+          rtList.forEach(rtRaw => {
+            const rtClean = String(rtRaw || '').trim().toUpperCase();
+            const rwPart = rtClean.includes('/') ? normRw(rtClean.split('/')[1]) : normRw(w.rw);
+            if (scopeValues.includes(`${wDusun}|${rwPart}`)) {
+              dusunSet.add(wDusun);
+              rtrwSet.add(rtClean);
+            }
+          });
+        } else if (scopeType === 'RTRW') {
+          rtList.forEach(rtRaw => {
+            const rtClean = String(rtRaw || '').trim().toUpperCase();
+            if (scopeValues.includes(`${wDusun}|${rtClean}`)) {
+              dusunSet.add(wDusun);
+              rtrwSet.add(rtClean);
+            }
+          });
+        }
+      });
+
+      const dusunOptions = [...dusunSet];
+      const rtrwOptions = [...rtrwSet];
 
       return `
         <div class="space-y-5">

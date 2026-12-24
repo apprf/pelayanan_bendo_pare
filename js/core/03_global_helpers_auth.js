@@ -290,14 +290,12 @@
       'BUMDes'
     ];
 
-
     function canUserAksesInput55Kolom() {
       if (!currentUser) return false;
       if (currentUser.role === 'admin_lengkap') return true;
       const menus = Array.isArray(currentUser.allowedMenus) ? currentUser.allowedMenus : [];
       return menus.includes('input_penduduk');
     }
-
 
     function canUserHapusPermohonan() {
       if (typeof canUserVerifyPenduduk === 'function') {
@@ -380,7 +378,6 @@
       return arr.some(r => String(r?.status || '').trim().toLowerCase() === target);
     }
 
-
     function canUserAjukanPengantar(userObj = currentUser) {
       if (!userObj) return false;
       const role = String(userObj.role || '').toLowerCase();
@@ -394,10 +391,6 @@
       if (role === 'admin_lengkap' || role === 'superuser') return true;
       return userObj.canKirimInfoRtRw === true || String(userObj.canKirimInfoRtRw).toLowerCase() === 'true';
     }
-
-    /*************************************************************************
-     * AUTO-SYNC CLOUD TIAP 10 MENIT SELAMA USER MASIH LOGIN
-     *************************************************************************/
 
     /*************************************************************************
      * 5. GENERATOR DATA DEMO 50 KK LENGKAP (KHUSUS MODE DEMO)

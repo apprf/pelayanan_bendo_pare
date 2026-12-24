@@ -114,16 +114,20 @@
                        class="px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 text-xs font-bold hover:bg-amber-600 hover:text-white transition">
                       <i class="fa-solid fa-pen-to-square mr-1"></i> Edit
                      </button>
+                     <button type="button" onclick="openPisahKKModal('${escapeHtml(r['NIK'])}')" title="Pisah KK (Pecah Keluarga)"
+                       class="px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white text-xs font-bold transition">
+                       <i class="fa-solid fa-code-branch"></i> Pisah KK
+                     </button>
                     ` : `
                       <button type="button" disabled title="Tidak memiliki hak akses Input/Update Penduduk"
                         class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-400 border border-slate-200 text-xs font-bold cursor-not-allowed opacity-60">
                         <i class="fa-solid fa-lock mr-1"></i> Edit
                      </button>
+                      <button type="button" disabled title="Tidak memiliki hak akses Input/Update Penduduk"
+                        class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-400 border border-slate-200 text-xs font-bold cursor-not-allowed opacity-60">
+                        <i class="fa-solid fa-lock mr-1"></i> Pisah KK
+                     </button>
                      `}
-                    <button type="button" onclick="openPisahKKModal('${escapeHtml(r['NIK'])}')" title="Pisah KK (Pecah Keluarga)"
-                      class="px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white text-xs font-bold transition">
-                      <i class="fa-solid fa-code-branch"></i> Pisah KK
-                    </button>
                   ` : ''}
                 </div>
               </td>
@@ -202,16 +206,20 @@
                        class="px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 text-xs font-bold hover:bg-amber-600 hover:text-white transition">
                       <i class="fa-solid fa-pen-to-square mr-1"></i> Edit
                      </button>
+                     <button type="button" onclick="openPisahKKModal('${escapeHtml(r['NIK'])}')"
+                       class="py-2.5 px-3 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-600 hover:text-white text-xs font-bold transition flex items-center justify-center gap-1.5">
+                       <i class="fa-solid fa-code-branch"></i> Pisah KK
+                     </button>
                     ` : `
                       <button type="button" disabled title="Tidak memiliki hak akses Input/Update Penduduk"
                         class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-400 border border-slate-200 text-xs font-bold cursor-not-allowed opacity-60">
                         <i class="fa-solid fa-lock mr-1"></i> Edit
                      </button>
+                      <button type="button" disabled title="Tidak memiliki hak akses Input/Update Penduduk"
+                        class="py-2.5 px-3 rounded-xl bg-slate-100 text-slate-400 border border-slate-200 text-xs font-bold cursor-not-allowed opacity-60 flex items-center justify-center gap-1.5">
+                        <i class="fa-solid fa-lock"></i> Pisah KK
+                     </button>
                      `}
-                    <button type="button" onclick="openPisahKKModal('${escapeHtml(r['NIK'])}')"
-                      class="py-2.5 px-3 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-600 hover:text-white text-xs font-bold transition flex items-center justify-center gap-1.5">
-                      <i class="fa-solid fa-code-branch"></i> Pisah KK
-                    </button>
                   ` : ''}
                 </div>
               </div>
@@ -262,8 +270,67 @@
               String(currentUser.canVerifyPenduduk).toLowerCase() === 'true'
             )
           );
-      const dusunOptions = [...new Set(appData.wilayah.map(w => w.dusun))];
-      const rtrwOptions = [...new Set(appData.wilayah.flatMap(w => w.rtList))];
+      const wilayahList = Array.isArray(appData?.wilayah) ? appData.wilayah : [];
+
+      const scopeType = String(currentUser?.scopeType || 'ALL').toUpperCase();
+      const scopeValues = Array.isArray(currentUser?.scopeValues)
+        ? currentUser.scopeValues.map(v => String(v || '').trim().toUpperCase()).filter(Boolean)
+        : [];
+      const isGlobalScope = !currentUser || currentUser.role === 'admin_lengkap' || scopeType === 'ALL' || scopeValues.includes('ALL');
+
+      const canInputOrUpdatePenduduk = Boolean(
+        currentUser && (
+          currentUser.role === 'admin_lengkap' ||
+          (Array.isArray(currentUser.allowedMenus) && currentUser.allowedMenus.includes('input_penduduk'))
+        )
+      );
+
+      const normRw = (rw) => {
+        const s = String(rw || '').trim().toUpperCase();
+        return /^\d+$/.test(s) ? s.padStart(3, '0') : s;
+      };
+
+      const dusunSet = new Set();
+      const rtrwSet = new Set();
+
+      wilayahList.forEach(w => {
+        const wDusun = String(w.dusun || '').trim().toUpperCase();
+        const rtList = Array.isArray(w.rtList) ? w.rtList : [];
+        if (isGlobalScope) {
+          if (wDusun) dusunSet.add(wDusun);
+          rtList.forEach(rt => rtrwSet.add(String(rt || '').trim().toUpperCase()));
+          return;
+        }
+        if (scopeType === 'DUSUN') {
+          if (scopeValues.includes(wDusun)) {
+            dusunSet.add(wDusun);
+            rtList.forEach(rt => rtrwSet.add(String(rt || '').trim().toUpperCase()));
+          }
+        } else if (scopeType === 'RW') {
+          rtList.forEach(rtRaw => {
+            const rtClean = String(rtRaw || '').trim().toUpperCase();
+            const rwPart = rtClean.includes('/') ? normRw(rtClean.split('/')[1]) : normRw(w.rw);
+            if (scopeValues.includes(`${wDusun}|${rwPart}`)) {
+              dusunSet.add(wDusun);
+              rtrwSet.add(rtClean);
+            }
+          });
+        } else if (scopeType === 'RTRW') {
+          rtList.forEach(rtRaw => {
+            const rtClean = String(rtRaw || '').trim().toUpperCase();
+            if (scopeValues.includes(`${wDusun}|${rtClean}`)) {
+              dusunSet.add(wDusun);
+              rtrwSet.add(rtClean);
+            }
+          });
+        }
+      });
+
+      const dusunOptions = [...dusunSet];
+      const rtrwOptions = [...rtrwSet];
+
+      if (!isGlobalScope && dusunOptions.length === 1) uiState.masterFilterDusun = dusunOptions[0];
+      if (!isGlobalScope && rtrwOptions.length === 1) uiState.masterFilterRtRw = rtrwOptions[0];
 
       setTimeout(() => renderMasterTableBodyAndPagination(), 0);
 
@@ -316,12 +383,12 @@
             </div>
             <select onchange="uiState.masterFilterDusun=this.value; uiState.masterPage=1; renderMasterTableBodyAndPagination();"
               class="px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-medium bg-white">
-              <option value="">Semua Dusun</option>
+              ${(isGlobalScope || dusunOptions.length > 1) ? `<option value="">Semua Dusun</option>` : ''}
               ${dusunOptions.map(d => `<option value="${escapeHtml(d)}" ${uiState.masterFilterDusun === d ? 'selected' : ''}>${escapeHtml(d)}</option>`).join('')}
             </select>
             <select onchange="uiState.masterFilterRtRw=this.value; uiState.masterPage=1; renderMasterTableBodyAndPagination();"
               class="px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-medium bg-white">
-              <option value="">Semua RT/RW</option>
+              ${(isGlobalScope || rtrwOptions.length > 1) ? `<option value="">Semua RT/RW</option>` : ''}
               ${rtrwOptions.map(rt => `<option value="${escapeHtml(rt)}" ${uiState.masterFilterRtRw === rt ? 'selected' : ''}>RT/RW ${escapeHtml(rt)}</option>`).join('')}
             </select>
             <select onchange="uiState.masterFilterJk=this.value; uiState.masterPage=1; renderMasterTableBodyAndPagination();"
@@ -375,6 +442,37 @@
           </div>
         </div>
       `;
+    }
+
+    // Helper modal layar penuh untuk Foto Individu & Foto Rumah
+    function closeFotoFullscreen() {
+      const overlay = document.getElementById('fotoFullscreenOverlay');
+      if (overlay) overlay.remove();
+    }
+
+    function openFotoFullscreen(url, title = 'Pratinjau Foto') {
+      const safeUrl = escapeHtml(String(url || '').trim());
+      if (!safeUrl) return;
+      closeFotoFullscreen();
+
+      const overlay = document.createElement('div');
+      overlay.id = 'fotoFullscreenOverlay';
+      overlay.className = 'fixed inset-0 z-[9999] bg-black/90 flex flex-col';
+      overlay.innerHTML = `
+        <div class="p-4 flex items-center justify-between text-white border-b border-white/10 shrink-0">
+          <h3 class="text-sm font-extrabold truncate pr-4">${escapeHtml(title)}</h3>
+          <button type="button" onclick="closeFotoFullscreen()"
+            class="w-9 h-9 rounded-xl bg-white/10 hover:bg-rose-600 text-white flex items-center justify-center transition">
+            <i class="fa-solid fa-xmark text-base"></i>
+          </button>
+        </div>
+        <div onclick="if(event.target === this) closeFotoFullscreen()"
+          class="flex-1 p-4 flex items-center justify-center overflow-auto">
+          <img src="${safeUrl}" alt="${escapeHtml(title)}"
+            class="max-h-[85vh] max-w-full object-contain rounded-xl shadow-2xl" />
+        </div>
+      `;
+      document.body.appendChild(overlay);
     }
 
     function normalizeBerkasPendukungPath(rawItem) {
@@ -517,8 +615,11 @@
 
       const fotoIndividu = resolveDriveImageUrl(getIndividuPhotoRaw(r), 'user');
       const fotoRumah = resolveDriveImageUrl(r['FOTO RUMAH'], 'house');
-      const gps = (r['KOORDINAT_GPS'] || '').trim();
-      const filesPendukung = (r['FILE_PENDUKUNG'] || '').split(';').map(s => s.trim()).filter(Boolean);
+      const isAktifTab = subTab === 'aktif';
+      const gps = isAktifTab ? String(r['KOORDINAT_GPS'] || '').trim() : '';
+      const filesPendukung = isAktifTab
+        ? String(r['FILE_PENDUKUNG'] || '').split(';').map(s => s.trim()).filter(Boolean)
+        : [];
 
       const html = `
         <div class="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
@@ -533,24 +634,30 @@
           <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div class="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 text-center">
               <div class="text-xs font-bold text-slate-600 mb-2">Foto Individu</div>
-              <img src="${escapeHtml(fotoIndividu)}" alt="Foto Individu" class="w-36 h-36 mx-auto rounded-2xl object-cover border border-slate-300 bg-white" />
+              <img src="${escapeHtml(fotoIndividu)}" alt="Foto Individu"
+                onclick="openFotoFullscreen('${escapeHtml(fotoIndividu)}', 'Foto Individu - ${escapeHtml(r['NAMA'])}')"
+                title="Klik untuk tampilan penuh"
+                class="w-36 h-36 mx-auto rounded-2xl object-cover border border-slate-300 bg-white cursor-zoom-in hover:opacity-90 transition" />
               <div class="text-[10px] text-slate-400 mt-1.5 truncate">${escapeHtml(getIndividuPhotoRaw(r) || 'Belum ada foto')}</div>
             </div>
             <div class="bg-slate-50 p-3.5 rounded-2xl border border-slate-200 text-center">
               <div class="text-xs font-bold text-slate-600 mb-2">Foto Rumah & GPS</div>
-              <img src="${escapeHtml(fotoRumah)}" alt="Foto Rumah" class="w-full h-36 mx-auto rounded-2xl object-cover border border-slate-300 bg-white" />
+              <img src="${escapeHtml(fotoRumah)}" alt="Foto Rumah"
+                onclick="openFotoFullscreen('${escapeHtml(fotoRumah)}', 'Foto Rumah - ${escapeHtml(r['NAMA'])}')"
+                title="Klik untuk tampilan penuh"
+                class="w-full h-36 mx-auto rounded-2xl object-cover border border-slate-300 bg-white cursor-zoom-in hover:opacity-90 transition" />
               <div class="mt-2 flex items-center justify-center gap-2">
                 ${gps ? `
                   <a href="https://www.google.com/maps?q=${encodeURIComponent(gps)}" target="_blank" rel="noopener"
                     class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">
                     <i class="fa-solid fa-map-location-dot"></i> Buka Google Maps (${escapeHtml(gps)})
                   </a>
-                ` : `<span class="text-[11px] text-slate-400">Koordinat GPS belum terkunci</span>`}
+                ` : `<span class="text-[11px] text-slate-400">${isAktifTab ? 'Koordinat GPS belum terkunci' : 'GPS tidak tersedia di data mutasi'}</span>`}
               </div>
             </div>
             <div class="bg-slate-50 p-3.5 rounded-2xl border border-slate-200">
               <div class="text-xs font-bold text-slate-600 mb-2">Berkas Pendukung Drive (${filesPendukung.length})</div>
-              ${filesPendukung.length === 0 ? `<div class="text-xs text-slate-400 py-8 text-center">Tidak ada berkas lampiran</div>` : `
+              ${filesPendukung.length === 0 ? `<div class="text-xs text-slate-400 py-8 text-center">${isAktifTab ? 'Tidak ada berkas lampiran' : 'Berkas pendukung tidak tersedia di data mutasi'}</div>` : `
                 <ul class="space-y-1.5">
                   ${filesPendukung.map((fp, i) => {
                     const normPath = normalizeBerkasPendukungPath(fp);
@@ -577,27 +684,83 @@
 
           <!-- Rincian Lengkap 55 Kolom -->
           <div>
-            <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-3">Rincian Seluruh 55 Kolom Database (${SHEET_DB_ACTIVE})</h4>
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              ${KOLOM_55_PENDUDUK.map((col, idx) => {
-                let displayVal = r[col] || '-';
+            ${(() => {
+              const base51 = KOLOM_55_PENDUDUK.slice(0, 51);
+              const isPindah = subTab === 'pindah';
+              const isMeninggal = subTab === 'meninggal';
+
+              const extraPindah = [
+                { label: 'JENIS TUJUAN PINDAH', keys: ['JENIS TUJUAN PINDAH'] },
+                { label: 'TUJUAN RT/RW', keys: ['TUJUAN RT/RW'] },
+                { label: 'TUJUAN DUSUN', keys: ['TUJUAN DUSUN'] },
+                { label: 'TUJUAN DESA', keys: ['TUJUAN DESA'] },
+                { label: 'TUJUAN KECAMATAN', keys: ['TUJUAN KECAMATAN'] },
+                { label: 'TUJUAN KABUPATEN', keys: ['TUJUAN KABUPATEN'] },
+                { label: 'TUJUAN PROVINSI', keys: ['TUJUAN PROVINSI'] },
+                { label: 'TANGGAL PINDAH', keys: ['TANGGAL PINDAH'] },
+                { label: 'KETERANGAN PINDAH', keys: ['KETERANGAN PINDAH'] },
+                { label: 'PENDATA MUTASI', keys: ['PENDATA MUTASI'] },
+                { label: 'WAKTU INPUT MUTASI', keys: ['WAKTU INPUT MUTASI'] }
+              ];
+
+              const extraMeninggal = [
+                { label: 'TANGGAL MENINGGAL', keys: ['TANGGAL MENINGGAL'] },
+                { label: 'SEBAB MENINGGAL', keys: ['SEBAB MENINGGAL'] },
+                { label: 'TANGGAL PELAPORAN', keys: ['TANGGAL PELAPORAN'] },
+                { label: 'PENDATA MUTASI', keys: ['PENDATA MUTASI'] },
+                { label: 'WAKTU INPUT MUTASI', keys: ['WAKTU INPUT MUTASI'] }
+              ];;
+
+              const extraAktif = KOLOM_55_PENDUDUK.slice(51).map(col => ({ label: col, keys: [col] }));
+              const extraCols = isPindah ? extraPindah : (isMeninggal ? extraMeninggal : extraAktif);
+
+              const judulRincian = isPindah
+                ? 'Rincian Lengkap Database Pindah (MUTASI KELUAR)'
+                : (isMeninggal
+                  ? 'Rincian Lengkap Database Meninggal (KEMATIAN)'
+                  : `Rincian Seluruh 55 Kolom Database (${SHEET_DB_ACTIVE})`);
+
+              const formatVal = (colLabel, rawVal) => {
+                let displayVal = rawVal || '-';
                 if (displayVal !== '-') {
-                  if (col === 'PENDAPATAN/BULAN') {
+                  if (colLabel === 'PENDAPATAN/BULAN') {
                     const fmt = formatDigitSeparator(displayVal);
                     displayVal = fmt ? `Rp ${fmt}` : displayVal;
-                  } else if (col === 'LUAS KEPEMILIKAN TANAH PEKARANGAN (m2)' || col === 'LUAS KEPEMILIKAN TANAH SAWAH (m2)') {
+                  } else if (colLabel === 'LUAS KEPEMILIKAN TANAH PEKARANGAN (m2)' || colLabel === 'LUAS KEPEMILIKAN TANAH SAWAH (m2)') {
                     const fmt = formatDigitSeparator(displayVal);
                     displayVal = fmt ? `${fmt} m²` : displayVal;
                   }
                 }
-                return `
-                <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
-                  <div class="text-[10px] font-bold text-slate-400">${idx + 1}. ${escapeHtml(col)}</div>
-                  <div class="text-xs font-semibold text-slate-800 break-words mt-0.5">${escapeHtml(displayVal)}</div>
+                return displayVal;
+              };
+
+              const pickExtraVal = (keys) => {
+                for (const k of keys) {
+                  if (r[k] !== undefined && r[k] !== null && String(r[k]).trim() !== '') {
+                    return r[k];
+                  }
+                }
+                return '-';
+              };
+
+              return `
+                <h4 class="text-xs font-extrabold uppercase tracking-wider text-slate-500 mb-3">${escapeHtml(judulRincian)}</h4>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  ${base51.map((col, idx) => `
+                    <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+                      <div class="text-[10px] font-bold text-slate-400">${idx + 1}. ${escapeHtml(col)}</div>
+                      <div class="text-xs font-semibold text-slate-800 break-words mt-0.5">${escapeHtml(formatVal(col, r[col]))}</div>
+                    </div>
+                  `).join('')}
+                  ${extraCols.map((item, idx) => `
+                    <div class="p-2.5 rounded-xl ${isPindah ? 'bg-amber-50/70 border-amber-200/80' : (isMeninggal ? 'bg-rose-50/70 border-rose-200/80' : 'bg-slate-50 border-slate-200/80')} border">
+                      <div class="text-[10px] font-bold ${isPindah ? 'text-amber-700' : (isMeninggal ? 'text-rose-700' : 'text-slate-400')}">${52 + idx}. ${escapeHtml(item.label)}</div>
+                      <div class="text-xs font-semibold text-slate-800 break-words mt-0.5">${escapeHtml(pickExtraVal(item.keys))}</div>
+                    </div>
+                  `).join('')}
                 </div>
               `;
-              }).join('')}
-            </div>
+            })()}
           </div>
         </div>
       `;

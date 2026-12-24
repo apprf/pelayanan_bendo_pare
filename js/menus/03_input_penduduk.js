@@ -142,6 +142,47 @@
       showToast(`Ditemukan ${members.length} anggota keluarga untuk KK ${kk}. Data rumah, sanitasi, listrik & GPS otomatis dimuat!`, 'success');
     }
 
+    function tarikAsetRumahDariKK(kkVal) {
+      const kk = String(kkVal || '').replace(/\D/g, '').trim();
+      if (kk.length < 16 || !Array.isArray(appData?.pendudukAktif)) return;
+      const members = appData.pendudukAktif.filter(r => String(r['KK'] || '').trim() === kk);
+      if (!members.length) return;
+
+      const ref = members.find(m => String(m['SHDK'] || '').toUpperCase() === 'KEPALA KELUARGA') || members[0];
+      const sharedCols = [
+        { key: 'STATUS KEPEMILIKAN RUMAH', id: 'f_STATUS_RUMAH' },
+        { key: 'SUMBER AIR BERSIH', id: 'f_SUMBER_AIR' },
+        { key: 'KEPEMILIKAN JAMBAN', id: 'f_JAMBAN' },
+        { key: 'DAYA LISTRIK', id: 'f_DAYA_LISTRIK' },
+        { key: 'STATUS LISTRIK', id: 'f_STATUS_LISTRIK' },
+        { key: 'KOORDINAT_GPS', id: 'f_KOORDINAT_GPS' },
+        { key: 'AKURASI_GPS_METER', id: 'f_AKURASI_GPS_METER' },
+        { key: 'FOTO RUMAH', id: 'f_FOTO_RUMAH' }
+      ];
+
+      let terisi = 0;
+      sharedCols.forEach(({ key, id }) => {
+        const val = ref[key] || (members.find(m => m[key] && String(m[key]).trim() !== '') || {})[key] || '';
+        if (val) {
+          formDraft55[key] = val;
+          const el = document.getElementById(id);
+          if (el) el.value = val;
+          terisi++;
+        }
+      });
+
+      if (formDraft55['FOTO RUMAH']) {
+        const prev = document.getElementById('previewFotoRumahImg');
+        if (prev && typeof resolveDriveImageUrl === 'function') {
+          prev.src = resolveDriveImageUrl(formDraft55['FOTO RUMAH'], 'house');
+        }
+      }
+
+      if (terisi > 0 && typeof showToast === 'function') {
+        showToast(`Data rumah, sanitasi, listrik & GPS otomatis ditarik dari KK ${kk}!`, 'success');
+      }
+    }
+
     function cariDataByNik(nikVal) {
       const nik = String(nikVal || document.getElementById('f_NIK')?.value || '').trim();
       if (nik.length < 16) {
@@ -680,7 +721,7 @@
                 <div class="flex gap-1.5">
                   <input id="f_KK" type="text" required minlength="16" maxlength="16" pattern="[0-9]{16}"
                     value="${escapeHtml(String(d['KK'] || '').replace(/\D/g, '').slice(0, 16))}"
-                    oninput="this.value = this.value.replace(/\D/g, '').slice(0, 16); formDraft55['KK'] = this.value; ${uiState.inputMode === 'kk' ? `if (this.value.length === 16) cariDataByKK(this.value);` : ''}"
+                    oninput="this.value = this.value.replace(/\D/g, '').slice(0, 16); formDraft55['KK'] = this.value; if (this.value.length === 16) { ${uiState.inputMode === 'kk' ? `cariDataByKK(this.value);` : `tarikAsetRumahDariKK(this.value);`} }"
                     placeholder="352311xxxxxxxxxx"
                     class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-mono" />
                   ${uiState.inputMode === 'kk' ? `
@@ -1232,15 +1273,29 @@
         return !isNaN(n) && n > max ? n : max;
       }, baseUrut - 1);
       const nextMemberUrut = maxDraftUrut + 1;
+      const pendingMasuk = window.__pendingMutasiMasuk || null;
 
       uiState.kkMembersDraft.push(normalizePendudukRow({
         'NO': generateUniqueNo8(),
         'No Urut': String(nextMemberUrut),
         'KK': document.getElementById('f_KK')?.value.trim() || formDraft55['KK'] || '',
-        'DUSUN': document.getElementById('f_DUSUN')?.value || formDraft55['DUSUN'] || '',
-        'RT/RW': document.getElementById('f_RTRW')?.value || formDraft55['RT/RW'] || '',
+        'DUSUN': document.getElementById('f_DUSUN')?.value || formDraft55['DUSUN'] || (pendingMasuk ? pendingMasuk.dusun : ''),
+        'RT/RW': document.getElementById('f_RTRW')?.value || formDraft55['RT/RW'] || (pendingMasuk ? pendingMasuk.rtrw : ''),
         'SHDK': 'ANAK',
-        'JENIS KELAMIN': 'LAKI-LAKI'
+        'JENIS KELAMIN': 'LAKI-LAKI',
+        ...(pendingMasuk ? {
+          'ASAL PENDUDUK': 'Penduduk Pendatang',
+          'ASAL_PENDUDUK': 'Penduduk Pendatang',
+          'STATUS PENDUDUK': 'Aktif',
+          'STATUS_PENDUDUK': 'Aktif',
+          'STATUS KEPENDUDUKAN': 'Penduduk Pendatang',
+          'TANGGAL MASUK': pendingMasuk.tgl,
+          'DESA ASAL': pendingMasuk.desaAsal,
+          'KECAMATAN ASAL': pendingMasuk.kecAsal,
+          'KAB/KOTA ASAL': pendingMasuk.kabAsal,
+          'PROVINSI ASAL': pendingMasuk.provAsal,
+          'ALAMAT LENGKAP ASAL': pendingMasuk.rekapAsal
+        } : {})
       }, nextMemberUrut));
       renderApp();
     }
@@ -1469,37 +1524,43 @@
 
       // Cek apakah harus masuk Antrean Verifikasi
       if (appData.config.verifikasiPendudukAktif && !canUserVerifyPenduduk()) {
+        const revId = window.__revisiVerifikasiId || '';
         for (const rec of recordsToSave) {
           const oldData = appData.pendudukAktif.find(p => String(p['NIK']) === String(rec['NIK'])) || null;
-          appData.antreanVerifikasiPenduduk.unshift({
-            id: 'VER-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
-            tanggalPengajuan: new Date().toISOString(),
-            pengaju: currentUser.nama,
-            jenisPerubahan: oldData ? 'UPDATE_DATA' : 'INPUT_BARU',
-            nik: rec['NIK'],
-            nama: rec['NAMA'],
-            dataLama: oldData,
-            dataBaru: rec
-          });
+          const revIdx = revId
+            ? appData.antreanVerifikasiPenduduk.findIndex(v => v.id === revId && String(v.nik) === String(rec['NIK']))
+            : -1;
+          if (revIdx !== -1) {
+            appData.antreanVerifikasiPenduduk[revIdx] = {
+              ...appData.antreanVerifikasiPenduduk[revIdx],
+              tanggalPengajuan: new Date().toISOString(),
+              dataBaru: rec,
+              status: 'MENUNGGU',
+              catatanVerifikator: '',
+              tanggalRevisi: ''
+            };
+          } else {
+            appData.antreanVerifikasiPenduduk.unshift({
+              id: 'VER-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+              tanggalPengajuan: new Date().toISOString(),
+              pengaju: currentUser.nama,
+              jenisPerubahan: oldData ? 'UPDATE_DATA' : 'INPUT_BARU',
+              nik: rec['NIK'],
+              nama: rec['NAMA'],
+              dataLama: oldData,
+              dataBaru: rec,
+              status: 'MENUNGGU',
+              catatanVerifikator: ''
+            });
+          }
         }
+        window.__revisiVerifikasiId = '';
         stopGpsWatch();
         activeTab = 'master_penduduk';
         renderApp();
         await syncAppStateTabs({ APP_VERIFIKASI_PENDUDUK: appData.antreanVerifikasiPenduduk });
-        showToast('Data dikirim ke Antrean Verifikasi (APP_VERIFIKASI_PENDUDUK)!', 'info');
+        showToast(revId ? 'Perbaikan berhasil diajukan ulang ke Antrean Verifikasi!' : 'Data dikirim ke Antrean Verifikasi (APP_VERIFIKASI_PENDUDUK)!', 'info');
         return;
-      }
-
-      // Simpan ke state lokal terlebih dahulu agar UI responsif
-      for (const rec of recordsToSave) {
-        const idx = appData.pendudukAktif.findIndex(p => String(p['NIK']) === String(rec['NIK']));
-        if (idx !== -1) {
-          rec['No Urut'] = appData.pendudukAktif[idx]['No Urut'] || rec['No Urut'];
-          rec['NO'] = appData.pendudukAktif[idx]['NO'] || rec['NO'];
-          appData.pendudukAktif[idx] = rec;
-        } else {
-          appData.pendudukAktif.push(rec);
-        }
       }
 
       // Sinkronkan 8 kolom rumah tangga ke seluruh anggota dalam 1 KK
@@ -1529,14 +1590,38 @@
         });
       }
 
-      const isKelahiranBaru = !uiState.editingNik && recordsToSave.some(r => String(r['ASAL PENDUDUK'] || '').toUpperCase().includes('KELAHIRAN'));
-      const isPendatangBaru = !uiState.editingNik && !isKelahiranBaru && recordsToSave.some(r => {
+      const pendingMutasi = window.__pendingMutasiMasuk || null;
+      const isKelahiranBaru = !uiState.editingNik && !pendingMutasi && recordsToSave.some(r => String(r['ASAL PENDUDUK'] || '').toUpperCase().includes('KELAHIRAN'));
+      const isPendatangBaru = !uiState.editingNik && !isKelahiranBaru && (Boolean(pendingMutasi) || recordsToSave.some(r => {
         const a = String(r['ASAL PENDUDUK'] || '').toUpperCase();
         return a.includes('PENDATANG') || a.includes('MASUK');
-      });
+      }));
+
+      // Pastikan setiap anggota pada alur Mutasi Masuk memiliki tanggal masuk & alamat asal yang seragam
+      if (pendingMutasi) {
+        recordsToSave.forEach(r => {
+          r['ASAL PENDUDUK'] = 'Penduduk Pendatang';
+          r['ASAL_PENDUDUK'] = 'Penduduk Pendatang';
+          r['STATUS PENDUDUK'] = 'Aktif';
+          r['STATUS_PENDUDUK'] = 'Aktif';
+          r['TANGGAL MASUK'] = pendingMutasi.tgl || r['TANGGAL MASUK'] || new Date().toISOString().slice(0, 10);
+          r['DESA ASAL'] = pendingMutasi.desaAsal || r['DESA ASAL'] || '';
+          r['KECAMATAN ASAL'] = pendingMutasi.kecAsal || r['KECAMATAN ASAL'] || '';
+          r['KAB/KOTA ASAL'] = pendingMutasi.kabAsal || r['KAB/KOTA ASAL'] || '';
+          r['PROVINSI ASAL'] = pendingMutasi.provAsal || r['PROVINSI ASAL'] || '';
+          r['ALAMAT LENGKAP ASAL'] = pendingMutasi.rekapAsal || r['ALAMAT LENGKAP ASAL'] || '';
+        });
+      }
 
       stopGpsWatch();
-      activeTab = 'master_penduduk';
+      if (pendingMutasi) {
+        window.__pendingMutasiMasuk = null;
+        uiState.mutasiSubTab = 'masuk';
+        uiState.mutasiPage = 1;
+        activeTab = 'mutasi_penduduk';
+      } else {
+        activeTab = 'master_penduduk';
+      }
       renderApp();
 
       // Jika input dari alur Kelahiran atau Pendatang Baru, otomatis catat ke PENDATAAN 2023 + tab LAHIR / MUTASI MASUK
@@ -1545,11 +1630,20 @@
           action: 'prosesMutasiWeb',
           jenisMutasi: isKelahiranBaru ? 'KELAHIRAN' : 'MUTASI MASUK',
           pendata: currentUser.nama,
-          tglDilaporkan: new Date().toISOString().slice(0, 10),
-          asal: { desa: recordsToSave[0]['ALAMAT LENGKAP ASAL'] || '' },
+          tglDilaporkan: (pendingMutasi && pendingMutasi.tgl) || new Date().toISOString().slice(0, 10),
+          asal: pendingMutasi ? {
+            desa: pendingMutasi.desaAsal,
+            kec: pendingMutasi.kecAsal,
+            kab: pendingMutasi.kabAsal,
+            prov: pendingMutasi.provAsal
+          } : { desa: recordsToSave[0]['ALAMAT LENGKAP ASAL'] || '' },
           records: recordsToSave,
           houseSync: { kk, values: houseSyncValues }
         }, true);
+
+        if (isPendatangBaru && typeof syncMutasiMasukDariSheet === 'function') {
+          syncMutasiMasukDariSheet(true);
+        }
         showToast(`${recordsToSave.length} warga baru tersimpan di ${SHEET_DB_ACTIVE} & tab ${isKelahiranBaru ? 'LAHIR' : 'MUTASI MASUK'}!`, 'success');
       } else {
         await upsertPendudukAtomicKeGas(recordsToSave, { kk, values: houseSyncValues });
