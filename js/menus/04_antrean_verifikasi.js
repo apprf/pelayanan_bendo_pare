@@ -230,12 +230,19 @@
                           </button>
                         ` : ''}
                         ${canVerify ? `
-                          <button type="button" onclick="approveVerifikasiPenduduk('${item.id}')" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">
+                          <button type="button" ${isRevisi ? 'disabled' : `onclick="approveVerifikasiPenduduk('${item.id}')"`}
+                            class="px-4 py-2 rounded-xl text-xs font-bold ${isRevisi ? 'bg-slate-200 text-slate-400 cursor-not-allowed' : 'bg-emerald-600 text-white hover:bg-emerald-700'}">
                             <i class="fa-solid fa-check mr-1"></i> Setujui & Masuk Database
                           </button>
-                          <button type="button" onclick="openKembalikanVerifikasiModal('${item.id}')" class="px-3.5 py-2 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 text-xs font-bold hover:bg-amber-600 hover:text-white">
-                            <i class="fa-solid fa-rotate-left mr-1"></i> Kembalikan
-                          </button>
+                          ${isRevisi ? `
+                            <span class="px-3.5 py-2 rounded-xl bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold inline-flex items-center">
+                              <i class="fa-solid fa-clock mr-1"></i> Menunggu Perbaikan Petugas
+                            </span>
+                          ` : `
+                            <button type="button" onclick="openKembalikanVerifikasiModal('${item.id}')" class="px-3.5 py-2 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 text-xs font-bold hover:bg-amber-600 hover:text-white">
+                              <i class="fa-solid fa-rotate-left mr-1"></i> Kembalikan
+                            </button>
+                          `}
                           <button type="button" onclick="rejectVerifikasiPenduduk('${item.id}')" class="px-3.5 py-2 rounded-xl bg-rose-50 text-rose-600 text-xs font-bold hover:bg-rose-600 hover:text-white">
                             Tolak
                           </button>
@@ -392,8 +399,3 @@
         showToast('Tab APP_VERIFIKASI_PENDUDUK berhasil disinkronkan!', 'success');
       }
     }
-
-
-
-
-
