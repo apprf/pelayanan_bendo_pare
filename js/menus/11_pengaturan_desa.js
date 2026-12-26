@@ -409,12 +409,14 @@
       showToast('Wilayah dihapus dari APP_WILAYAH.', 'info');
     }
 
-    // Editor Template Surat & Mistar Paragraf Interaktif 0-16 cm (Mouse & Touch)
+
+    // Editor Template Surat WYSIWYG Basic, Hapus, Multi-Halaman, Import .docx & Mistar Paragraf 0-16 cm
     function renderPengaturanTemplateSurat() {
       if (!uiState.editingTemplateId && appData.templateSurat.length > 0) {
         uiState.editingTemplateId = appData.templateSurat[0].id;
       }
       const tpl = appData.templateSurat.find(t => t.id === uiState.editingTemplateId) || appData.templateSurat[0];
+      const cfg = appData.config || {};
       const firstCm = tpl ? (parseFloat(tpl.firstLineIndentCm) || 0) : 1.25;
       const hangCm = tpl ? (parseFloat(tpl.hangingIndentCm) || 0) : 0;
 
@@ -423,19 +425,93 @@
       return `
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <!-- Daftar Template Kiri (4 Kolom) -->
-          <div class="lg:col-span-4 bg-white rounded-2xl p-5 border border-slate-200 shadow-xs space-y-3">
-            <div class="flex items-center justify-between">
-              <h3 class="text-sm font-extrabold text-slate-900">Daftar Template Surat</h3>
-              <button type="button" onclick="createNewTemplateSurat()" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">+ Template Baru</button>
+          <div class="lg:col-span-4 space-y-4">
+            <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="text-sm font-extrabold text-slate-900">Daftar Template Surat</h3>
+                <button type="button" onclick="createNewTemplateSurat()" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">+ Baru</button>
+              </div>
+              <div class="space-y-2 max-h-96 overflow-y-auto">
+                ${appData.templateSurat.map(t => `
+                  <div class="p-3 rounded-xl border transition flex items-center justify-between gap-2 ${tpl && tpl.id === t.id ? 'border-emerald-500 bg-emerald-50/70' : 'border-slate-200 hover:bg-slate-50'}">
+                    <div onclick="uiState.editingTemplateId='${t.id}'; renderApp();" class="flex-1 cursor-pointer min-w-0">
+                      <div class="text-xs font-extrabold text-slate-900 truncate">${escapeHtml(t.nama)}</div>
+                      <div class="text-[11px] text-slate-500">Kode: ${escapeHtml(t.kodeKlasifikasi)} • ${t.isNikah ? 'Nikah N1-N6' : 'Surat Umum'}</div>
+                    </div>
+                    <button type="button" onclick="deleteTemplateSurat('${t.id}')" title="Hapus Template"
+                      class="p-1.5 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white text-xs shrink-0">
+                      <i class="fa-solid fa-trash"></i>
+                    </button>
+                  </div>
+                `).join('')}
+              </div>
             </div>
-            <div class="space-y-2">
-              ${appData.templateSurat.map(t => `
-                <div onclick="uiState.editingTemplateId='${t.id}'; renderApp();"
-                  class="p-3 rounded-xl border cursor-pointer transition ${tpl && tpl.id === t.id ? 'border-emerald-500 bg-emerald-50/70' : 'border-slate-200 hover:bg-slate-50'}">
-                  <div class="text-xs font-extrabold text-slate-900">${escapeHtml(t.nama)}</div>
-                  <div class="text-[11px] text-slate-500">Kode: ${escapeHtml(t.kodeKlasifikasi)} • ${t.isNikah ? 'Formulir Nikah N1-N4' : 'Surat Umum'}</div>
+
+            <!-- Pengaturan Kop Surat Global (APP_CONFIG) -->
+            <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs space-y-2.5">
+              <h3 class="text-xs font-extrabold uppercase tracking-wider text-slate-700"><i class="fa-solid fa-heading mr-1 text-emerald-600"></i> Kop & Format Nomor Global</h3>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-0.5">Kode Desa (Nomor Surat)</label>
+                <input id="kopKodeDesaSurat" type="text" value="${escapeHtml(cfg.kodeDesaSurat || '418.76.06')}" class="w-full px-2.5 py-1.5 rounded-lg border text-xs font-mono" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-0.5">Baris 1 Kop</label>
+                <input id="kopBaris1" type="text" value="${escapeHtml(cfg.kopBaris1 || ('PEMERINTAH KABUPATEN ' + (cfg.kabupaten || '')))}" class="w-full px-2.5 py-1.5 rounded-lg border text-xs" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-0.5">Baris 2 Kop</label>
+                <input id="kopBaris2" type="text" value="${escapeHtml(cfg.kopBaris2 || ('KECAMATAN ' + (cfg.kecamatan || '')))}" class="w-full px-2.5 py-1.5 rounded-lg border text-xs" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-0.5">Baris 3 Kop</label>
+                <input id="kopBaris3" type="text" value="${escapeHtml(cfg.kopBaris3 || ('KANTOR DESA ' + (cfg.namaDesa || '')))}" class="w-full px-2.5 py-1.5 rounded-lg border text-xs font-bold" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-0.5">Baris 4 (Alamat Kantor)</label>
+                <input id="kopBaris4" type="text" value="${escapeHtml(cfg.kopBaris4 || (cfg.alamatKantor || ''))}" class="w-full px-2.5 py-1.5 rounded-lg border text-xs" />
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-600 mb-0.5">Baris 5 (Email / Website / Telp)</label>
+                <input id="kopBaris5" type="text" value="${escapeHtml(cfg.kopBaris5 || '')}" placeholder="Contoh: Email: desa@example.go.id" class="w-full px-2.5 py-1.5 rounded-lg border text-xs" />
+              </div>
+
+              <!-- Edit Format Kop Surat -->
+              <div class="pt-2 border-t border-slate-200 space-y-2">
+                <div class="text-[11px] font-extrabold text-slate-700">Edit Format Kop Surat</div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div>
+                    <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Font Kop</label>
+                    <select id="kopFontFamily" class="w-full px-2 py-1.5 rounded-lg border text-[11px] bg-white">
+                      ${['Times New Roman', 'Arial', 'Calibri', 'Georgia', 'Garamond'].map(f => `<option value="${f}" ${(cfg.kopFontFamily || 'Times New Roman') === f ? 'selected' : ''}>${f}</option>`).join('')}
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Garis Bawah Kop</label>
+                    <select id="kopBorderStyle" class="w-full px-2 py-1.5 rounded-lg border text-[11px] bg-white">
+                      <option value="3px double #000" ${(cfg.kopBorderStyle || '3px double #000') === '3px double #000' ? 'selected' : ''}>Ganda (Double)</option>
+                      <option value="2px solid #000" ${cfg.kopBorderStyle === '2px solid #000' ? 'selected' : ''}>Tebal Tunggal</option>
+                      <option value="1px solid #000" ${cfg.kopBorderStyle === '1px solid #000' ? 'selected' : ''}>Tipis Tunggal</option>
+                      <option value="none" ${cfg.kopBorderStyle === 'none' ? 'selected' : ''}>Tanpa Garis</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Uk. Baris 1-2 (pt)</label>
+                    <input id="kopSize12" type="number" min="9" max="20" value="${escapeHtml(cfg.kopSize12 || 13)}" class="w-full px-2 py-1.5 rounded-lg border text-[11px]" />
+                  </div>
+                  <div>
+                    <label class="block text-[10px] font-bold text-slate-500 mb-0.5">Uk. Baris 3 (pt)</label>
+                    <input id="kopSize3" type="number" min="11" max="24" value="${escapeHtml(cfg.kopSize3 || 16)}" class="w-full px-2 py-1.5 rounded-lg border text-[11px]" />
+                  </div>
                 </div>
-              `).join('')}
+                <div>
+                  <label class="block text-[10px] font-bold text-slate-500 mb-0.5">URL Banner Kop Gambar (Opsional)</label>
+                  <input id="kopGambarGlobalUrl" type="url" value="${escapeHtml(cfg.kopGambarGlobalUrl || '')}" placeholder="https://drive.google.com/..." class="w-full px-2.5 py-1.5 rounded-lg border text-[11px]" />
+                </div>
+              </div>
+
+              <button type="button" onclick="saveKopSuratGlobal()" class="w-full py-2 rounded-xl bg-slate-800 text-white text-xs font-bold hover:bg-slate-900">
+                Simpan Kop & Format ke APP_CONFIG
+              </button>
             </div>
           </div>
 
@@ -464,6 +540,8 @@
                     <select id="tplFont" class="flex-1 px-2 py-2 rounded-xl border text-xs bg-white">
                       <option value="Times New Roman" ${tpl.fontFamily === 'Times New Roman' ? 'selected' : ''}>Times New Roman</option>
                       <option value="Arial" ${tpl.fontFamily === 'Arial' ? 'selected' : ''}>Arial</option>
+                      <option value="Calibri" ${tpl.fontFamily === 'Calibri' ? 'selected' : ''}>Calibri</option>
+                      <option value="Georgia" ${tpl.fontFamily === 'Georgia' ? 'selected' : ''}>Georgia</option>
                     </select>
                     <input id="tplSize" type="number" value="${tpl.fontSizePt || 12}" class="w-16 px-2 py-2 rounded-xl border text-xs" />
                   </div>
@@ -473,6 +551,7 @@
                   <select id="tplTtdLayout" class="w-full px-3 py-2 rounded-xl border text-xs bg-white">
                     <option value="single" ${tpl.ttdLayout === 'single' ? 'selected' : ''}>1 Tanda Tangan (Kanan)</option>
                     <option value="double" ${tpl.ttdLayout === 'double' ? 'selected' : ''}>2 Tanda Tangan Sejajar</option>
+                    <option value="none" ${tpl.ttdLayout === 'none' ? 'selected' : ''}>Diatur Manual di Editor</option>
                   </select>
                 </div>
                 <div>
@@ -483,10 +562,14 @@
                   <label class="block text-xs font-bold mb-1">Nama Pejabat 1</label>
                   <input id="tplP1Nama" type="text" value="${escapeHtml(tpl.pejabat1Nama)}" class="w-full px-3 py-2 rounded-xl border text-xs font-bold" />
                 </div>
-                <div class="flex items-end pb-2">
+                <div class="flex flex-col justify-end gap-1.5 pb-1">
                   <label class="inline-flex items-center gap-2 text-xs font-bold cursor-pointer">
-                    <input id="tplIsNikah" type="checkbox" ${tpl.isNikah ? 'checked' : ''} class="w-4 h-4 rounded text-emerald-600" />
-                    <span>Aktifkan Panel Calon Pasangan (N1–N4)</span>
+                    <input id="tplTampilkanKop" type="checkbox" ${(tpl.tampilkanKop === undefined || tpl.tampilkanKop === null || String(tpl.tampilkanKop).trim() === '') ? 'checked' : (tpl.tampilkanKop === true || String(tpl.tampilkanKop).trim().toUpperCase() === 'TRUE' || String(tpl.tampilkanKop).trim() === '1' ? 'checked' : '')} class="w-4 h-4 rounded text-emerald-600" />
+                    <span>Tampilkan Kop Surat</span>
+                  </label>
+                  <label class="inline-flex items-center gap-2 text-xs font-bold cursor-pointer">
+                    <input id="tplIsNikah" type="checkbox" ${(tpl.isNikah === true || String(tpl.isNikah).trim().toUpperCase() === 'TRUE' || String(tpl.isNikah).trim() === '1') ? 'checked' : ''} class="w-4 h-4 rounded text-emerald-600" />
+                    <span>Panel Calon Pasangan (N1–N6)</span>
                   </label>
                 </div>
               </div>
@@ -503,11 +586,9 @@
                       <span class="text-[9px] font-mono text-slate-600 ml-0.5">${cm}</span>
                     </div>
                   `).join('')}
-                  <!-- Marker First Line Indent (Segitiga Atas) -->
                   <div id="markerFirstLine" style="left:${(firstCm / 16) * 100}%; top:1px;" title="Seret First Line Indent" class="ruler-marker text-emerald-700">
                     <i class="fa-solid fa-caret-down text-base"></i>
                   </div>
-                  <!-- Marker Hanging Indent (Segitiga Bawah) -->
                   <div id="markerHanging" style="left:${(hangCm / 16) * 100}%; bottom:1px;" title="Seret Hanging Indent" class="ruler-marker text-sky-700">
                     <i class="fa-solid fa-caret-up text-base"></i>
                   </div>
@@ -516,9 +597,9 @@
                 <input id="tplHangIndent" type="hidden" value="${hangCm}" />
               </div>
 
-              <!-- Klik-Sisip 36 Variabel Mail-Merge -->
+              <!-- Klik-Sisip Variabel Mail-Merge -->
               <div>
-                <div class="text-xs font-bold text-slate-700 mb-1.5">Klik Variabel Mail-Merge Untuk Menyisipkan ke Naskah:</div>
+                <div class="text-xs font-bold text-slate-700 mb-1.5">Klik Variabel Mail-Merge (Masuk di Posisi Kursor):</div>
                 <div class="flex flex-wrap gap-1 max-h-24 overflow-y-auto p-2 rounded-xl bg-slate-50 border border-slate-200">
                   ${MAIL_MERGE_VARIABLES.map(v => `
                     <button type="button" onclick="insertMailMergeVar('${v}')" class="px-2 py-0.5 rounded bg-white border border-slate-300 hover:border-emerald-500 hover:bg-emerald-50 text-[10px] font-mono font-bold text-slate-700">
@@ -528,18 +609,385 @@
                 </div>
               </div>
 
-              <div>
-                <label class="block text-xs font-bold mb-1">Naskah Isi Surat (HTML / Teks Terformat)</label>
-                <textarea id="tplIsiHtml" rows="10" class="w-full p-3 rounded-xl border border-slate-300 text-xs font-mono leading-relaxed">${escapeHtml(tpl.isiHtml)}</textarea>
+              <!-- Toolbar WYSIWYG Basic Mirip Word -->
+              <div class="rounded-xl border border-slate-300 overflow-hidden">
+                <div class="flex flex-wrap items-center gap-1 p-2 bg-slate-100 border-b border-slate-300 text-xs">
+                  <button type="button" onclick="execTplCmd('bold')" title="Bold" class="px-2 py-1 rounded hover:bg-white font-bold">B</button>
+                  <button type="button" onclick="execTplCmd('italic')" title="Italic" class="px-2 py-1 rounded hover:bg-white italic">I</button>
+                  <button type="button" onclick="execTplCmd('underline')" title="Underline" class="px-2 py-1 rounded hover:bg-white underline">U</button>
+                  <span class="w-px h-5 bg-slate-300 mx-1"></span>
+                  <button type="button" onclick="execTplCmd('justifyLeft')" title="Rata Kiri" class="px-2 py-1 rounded hover:bg-white"><i class="fa-solid fa-align-left"></i></button>
+                  <button type="button" onclick="execTplCmd('justifyCenter')" title="Rata Tengah" class="px-2 py-1 rounded hover:bg-white"><i class="fa-solid fa-align-center"></i></button>
+                  <button type="button" onclick="execTplCmd('justifyRight')" title="Rata Kanan" class="px-2 py-1 rounded hover:bg-white"><i class="fa-solid fa-align-right"></i></button>
+                  <button type="button" onclick="execTplCmd('justifyFull')" title="Justify" class="px-2 py-1 rounded hover:bg-white"><i class="fa-solid fa-align-justify"></i></button>
+                  <span class="w-px h-5 bg-slate-300 mx-1"></span>
+                  <button type="button" onclick="execTplCmd('insertUnorderedList')" title="Bullet List" class="px-2 py-1 rounded hover:bg-white"><i class="fa-solid fa-list-ul"></i></button>
+                  <button type="button" onclick="execTplCmd('insertOrderedList')" title="Numbered List" class="px-2 py-1 rounded hover:bg-white"><i class="fa-solid fa-list-ol"></i></button>
+                  <span class="w-px h-5 bg-slate-300 mx-1"></span>
+                  <select id="tplLineHeight" onchange="document.getElementById('tplVisualEditor').style.lineHeight=this.value;" class="px-1.5 py-1 rounded border bg-white text-[11px]" title="Spasi Baris">
+                    <option value="1.15" ${String(tpl.lineHeight) === '1.15' ? 'selected' : ''}>Spasi 1.15</option>
+                    <option value="1.5" ${!tpl.lineHeight || String(tpl.lineHeight) === '1.5' ? 'selected' : ''}>Spasi 1.5</option>
+                    <option value="2" ${String(tpl.lineHeight) === '2' ? 'selected' : ''}>Spasi 2.0</option>
+                  </select>
+                  <span class="w-px h-5 bg-slate-300 mx-1"></span>
+                  <button type="button" onclick="insertTplSignatureTable()" class="px-2 py-1 rounded bg-white border border-slate-300 hover:bg-emerald-50 font-semibold text-[11px]">
+                    <i class="fa-solid fa-table mr-1"></i>+ Tabel TTD
+                  </button>
+                  <button type="button" onclick="insertTplPageBreak()" class="px-2 py-1 rounded bg-amber-50 border border-amber-300 text-amber-800 hover:bg-amber-100 font-semibold text-[11px]">
+                    <i class="fa-solid fa-file-circle-plus mr-1"></i>+ Halaman Baru
+                  </button>
+                  <button type="button" onclick="applyDefaultSuketUmumTemplate()" class="px-2 py-1 rounded bg-emerald-50 border border-emerald-300 text-emerald-800 hover:bg-emerald-100 font-semibold text-[11px]" title="Isi otomatis format Surat Keterangan Umum sesuai contoh resmi">
+                    <i class="fa-solid fa-wand-magic-sparkles mr-1"></i>Format Suket Umum
+                  </button>
+                  <button type="button" onclick="openTemplateEditorFullscreen()" class="px-2.5 py-1 rounded bg-slate-800 text-white hover:bg-slate-900 font-bold text-[11px]" title="Buka editor dalam mode layar penuh dengan pratinjau kertas nyata">
+                    <i class="fa-solid fa-expand mr-1"></i>Buka Editor Full Screen
+                  </button>
+                  <label class="ml-auto px-2.5 py-1 rounded bg-sky-600 text-white hover:bg-sky-700 font-bold text-[11px] cursor-pointer">
+                    <i class="fa-solid fa-file-word mr-1"></i>Import .docx
+                    <input type="file" accept=".docx" onchange="importDocxToTemplateEditor(event)" class="hidden" />
+                  </label>
+                </div>
+                <div id="tplVisualEditor" contenteditable="true"
+                  style="font-family:'${escapeHtml(tpl.fontFamily || 'Times New Roman')}', serif; font-size:${tpl.fontSizePt || 12}pt; line-height:${(() => { let v = parseFloat(String(tpl.lineHeight || '1.5').replace(',', '.')); if (isNaN(v) || v <= 0 || v > 2.5) return 1.5; return v; })()};"
+                  class="min-h-[300px] max-h-[520px] overflow-y-auto p-5 bg-white text-slate-900 focus:outline-none">
+                  ${tpl.isiHtml || ''}
+                </div>
               </div>
 
-              <button type="submit" class="px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">
-                Simpan Template ke APP_TEMPLATE_SURAT
-              </button>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[11px] text-slate-500">Tip: Variabel baru seperti <code>{{NAMA_USAHA}}</code> otomatis jadi kolom input di form Persuratan.</span>
+                <button type="submit" class="px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">
+                  Simpan Template ke APP_TEMPLATE_SURAT
+                </button>
+              </div>
             </form>
           ` : ''}
         </div>
       `;
+    }
+
+    function execTplCmd(cmd, value = null) {
+      const ed = document.getElementById('tplVisualEditor');
+      if (!ed) return;
+      ed.focus();
+      document.execCommand(cmd, false, value);
+    }
+
+    function insertHtmlAtTplCursor(html) {
+      const ed = document.getElementById('tplVisualEditor');
+      if (!ed) return;
+      ed.focus();
+      document.execCommand('insertHTML', false, html);
+    }
+
+    function insertTplPageBreak() {
+      insertHtmlAtTplCursor('<div style="page-break-after:always; break-after:page; border-top:2px dashed #94a3b8; margin:18px 0; text-align:center; font-size:9pt; color:#64748b;">--- BATAS HALAMAN BARU ---</div><p><br></p>');
+    }
+
+    function applyDefaultSuketUmumTemplate() {
+      const ed = document.getElementById('tplVisualEditor');
+      if (!ed) return;
+      const html = `
+        <p style="text-align:center; font-weight:bold; text-decoration:underline; font-size:14pt; margin-bottom:2px;">SURAT KETERANGAN</p>
+        <p style="text-align:center; margin-top:0; margin-bottom:18px;">Nomor : {{NOMOR_SURAT}}</p>
+        <p style="text-indent:1.25cm; margin-bottom:10px;">Yang bertanda tangan di bawah ini kami Kepala Desa {{NAMA_DESA}} Kecamatan {{KECAMATAN}} Kabupaten {{KABUPATEN}} menerangkan bahwa :</p>
+        <table style="width:100%; border-collapse:collapse; margin-bottom:10px;">
+          <tr>
+            <td style="width:28px; vertical-align:top;">1.</td>
+            <td style="width:180px; vertical-align:top;">Nama</td>
+            <td style="width:14px; vertical-align:top;">:</td>
+            <td style="vertical-align:top;"><b>{{NAMA}}</b></td>
+          </tr>
+          <tr><td></td><td>Jenis Kelamin</td><td>:</td><td>{{JENIS_KELAMIN}}</td></tr>
+          <tr><td></td><td>Tempat, tanggal lahir</td><td>:</td><td>{{TTL}}</td></tr>
+          <tr><td></td><td>Kewarganegaraan</td><td>:</td><td>{{KEWARGANEGARAAN}}</td></tr>
+          <tr><td></td><td>Agama</td><td>:</td><td>{{AGAMA}}</td></tr>
+          <tr><td></td><td>Status Perkawinan</td><td>:</td><td>{{STATUS_PERKAWINAN}}</td></tr>
+          <tr><td></td><td>Pekerjaan</td><td>:</td><td>{{PEKERJAAN}}</td></tr>
+          <tr><td></td><td>Nomor KTP</td><td>:</td><td><b>{{NIK}}</b></td></tr>
+          <tr><td></td><td style="vertical-align:top;">Alamat</td><td style="vertical-align:top;">:</td><td>{{ALAMAT}}</td></tr>
+        </table>
+        <table style="width:100%; border-collapse:collapse; margin-bottom:10px;">
+          <tr>
+            <td style="width:28px; vertical-align:top;">2.</td>
+            <td style="vertical-align:top;">{{PERNYATAAN_PENDUDUK}}</td>
+          </tr>
+          <tr>
+            <td style="width:28px; vertical-align:top; padding-top:6px;">3.</td>
+            <td style="vertical-align:top; padding-top:6px;">{{ISI_KETERANGAN_UMUM}}</td>
+          </tr>
+          <tr>
+            <td style="width:28px; vertical-align:top; padding-top:6px;">4.</td>
+            <td style="vertical-align:top; padding-top:6px;">Surat Keterangan ini dipergunakan untuk <b>{{KEPERLUAN_SURAT}}</b>.</td>
+          </tr>
+        </table>
+        <p style="text-indent:1.25cm; margin-top:12px;">Demikian keterangan ini kami buat dengan sebenarnya untuk dipergunakan sebagaimana perlunya.</p>
+      `;
+      ed.innerHTML = html;
+      const ttdSel = document.getElementById('tplTtdLayout');
+      if (ttdSel) ttdSel.value = 'double';
+      if (typeof showToast === 'function') {
+        showToast('Format resmi Surat Keterangan Umum berhasil dimuat ke editor! Klik Simpan Template untuk menerapkan.', 'success');
+      }
+    }
+
+    async function saveKopSuratGlobal() {
+      appData.config.kodeDesaSurat = (document.getElementById('kopKodeDesaSurat')?.value || '418.76.06').trim();
+      appData.config.kopBaris1 = (document.getElementById('kopBaris1')?.value || '').trim();
+      appData.config.kopBaris2 = (document.getElementById('kopBaris2')?.value || '').trim();
+      appData.config.kopBaris3 = (document.getElementById('kopBaris3')?.value || '').trim();
+      appData.config.kopBaris4 = (document.getElementById('kopBaris4')?.value || '').trim();
+      appData.config.kopBaris5 = (document.getElementById('kopBaris5')?.value || '').trim();
+      appData.config.kopFontFamily = (document.getElementById('kopFontFamily')?.value || 'Times New Roman').trim();
+      appData.config.kopBorderStyle = (document.getElementById('kopBorderStyle')?.value || '3px double #000').trim();
+      appData.config.kopSize12 = parseInt(document.getElementById('kopSize12')?.value, 10) || 13;
+      appData.config.kopSize3 = parseInt(document.getElementById('kopSize3')?.value, 10) || 16;
+      appData.config.kopGambarGlobalUrl = (document.getElementById('kopGambarGlobalUrl')?.value || '').trim();
+      await syncAppStateTabs({ APP_CONFIG: appData.config });
+      showToast('Kop surat, format & kode desa berhasil disimpan ke APP_CONFIG!', 'success');
+    }
+
+    function openTemplateEditorFullscreen() {
+      const ed = document.getElementById('tplVisualEditor');
+      if (!ed) return;
+      const existing = document.getElementById('tplEditorFullscreenOverlay');
+      if (existing) existing.remove();
+
+      const cfg = (appData && appData.config) || {};
+      const ks = cfg.kertasSurat || { ukuran: 'A4', marginTop: 15, marginRight: 15, marginBottom: 15, marginLeft: 20 };
+      const dimMap = { A4: { w: '210mm', h: '297mm' }, F4: { w: '215mm', h: '330mm' }, Legal: { w: '216mm', h: '356mm' }, Letter: { w: '216mm', h: '279mm' } };
+      const dim = dimMap[ks.ukuran] || dimMap.A4;
+
+      const showKop = document.getElementById('tplTampilkanKop')?.checked !== false;
+      const kopMode = document.getElementById('tplKopMode')?.value || 'otomatis';
+      const kopBanner = cfg.kopGambarGlobalUrl || '';
+      const kopFont = cfg.kopFontFamily || 'Times New Roman';
+      const kopBorder = cfg.kopBorderStyle || '3px double #000';
+      const size12 = cfg.kopSize12 || 13;
+      const size3 = cfg.kopSize3 || 16;
+
+      const kopPreviewHtml = !showKop
+        ? '<div class="text-[10px] text-slate-400 italic text-center mb-3 border border-dashed border-slate-200 py-2">(Kop Surat Dinonaktifkan untuk Template Ini)</div>'
+        : (kopMode === 'gambar' && kopBanner
+          ? `<div style="margin-bottom:12px;"><img src="${escapeHtml(resolveDriveImageUrl(kopBanner))}" style="width:100%; max-height:130px; object-fit:contain;" /></div>`
+          : `
+            <table style="width:100%; border-collapse:collapse; border-bottom:${escapeHtml(kopBorder)}; margin-bottom:14px; font-family:'${escapeHtml(kopFont)}', serif; line-height:1.25;">
+              <tr>
+                ${cfg.logoDesa ? `<td style="width:76px; vertical-align:middle; padding-bottom:8px;"><img src="${escapeHtml(resolveDriveImageUrl(cfg.logoDesa))}" style="width:68px; height:68px; object-fit:contain; display:block;" /></td>` : ''}
+                <td style="text-align:center; vertical-align:middle; padding-bottom:8px;">
+                  <div style="font-size:${size12}pt; font-weight:bold;">${escapeHtml(cfg.kopBaris1 || ('PEMERINTAH KABUPATEN ' + (cfg.kabupaten || '')))}</div>
+                  <div style="font-size:${size12}pt; font-weight:bold;">${escapeHtml(cfg.kopBaris2 || ('KECAMATAN ' + (cfg.kecamatan || '')))}</div>
+                  <div style="font-size:${size3}pt; font-weight:bold; letter-spacing:0.8px;">${escapeHtml(cfg.kopBaris3 || ('KANTOR DESA ' + (cfg.namaDesa || '')))}</div>
+                  <div style="font-size:9pt; font-style:italic; margin-top:2px;">${escapeHtml(cfg.kopBaris4 || (cfg.alamatKantor || ''))}</div>
+                  ${cfg.kopBaris5 ? `<div style="font-size:8.5pt; margin-top:1px;">${escapeHtml(cfg.kopBaris5)}</div>` : ''}
+                </td>
+                ${cfg.logoDesa ? `<td style="width:76px; padding-bottom:8px;"></td>` : ''}
+              </tr>
+            </table>
+          `);
+
+      const p1Jab = document.getElementById('tplP1Jab')?.value || `Kepala Desa ${cfg.namaDesa || ''}`;
+      const p1Nama = document.getElementById('tplP1Nama')?.value || 'H. SUPARMAN, S.Sos';
+      const ttdLayout = document.getElementById('tplTtdLayout')?.value || 'single';
+      const font = document.getElementById('tplFont')?.value || 'Times New Roman';
+      const sizePt = document.getElementById('tplSize')?.value || 12;
+      const lineH = document.getElementById('tplLineHeight')?.value || '1.5';
+
+      const ttdPreviewHtml = ttdLayout === 'none'
+        ? ''
+        : (ttdLayout === 'double'
+          ? `
+            <table style="width:100%; margin-top:24px; text-align:center; font-size:${sizePt}pt; border-collapse:collapse; opacity:0.85;">
+              <tr>
+                <td style="width:50%;"><div>&nbsp;</div><div>Yang bersangkutan,</div><div style="height:58px;"></div><div><b><u>{{NAMA}}</u></b></div></td>
+                <td style="width:50%;"><div>${escapeHtml(cfg.namaDesa || '')}, {{TANGGAL_SURAT}}</div><div>${escapeHtml(p1Jab)}</div><div style="height:58px;"></div><div><b><u>${escapeHtml(p1Nama)}</u></b></div></td>
+              </tr>
+            </table>
+          `
+          : `
+            <div style="width:48%; margin-left:52%; margin-top:24px; text-align:center; font-size:${sizePt}pt; opacity:0.85;">
+              <div>${escapeHtml(cfg.namaDesa || '')}, {{TANGGAL_SURAT}}</div>
+              <div>${escapeHtml(p1Jab)}</div>
+              <div style="height:58px;"></div>
+              <div><b><u>${escapeHtml(p1Nama)}</u></b></div>
+            </div>
+          `);
+
+      const overlay = document.createElement('div');
+      overlay.id = 'tplEditorFullscreenOverlay';
+      overlay.className = 'fixed inset-0 z-[9999] bg-slate-900/95 flex flex-col';
+      overlay.innerHTML = `
+        <div class="px-5 py-3 bg-slate-900 border-b border-white/10 flex flex-wrap items-center justify-between gap-2 text-white shrink-0">
+          <div class="flex items-center gap-2 text-xs font-extrabold">
+            <i class="fa-solid fa-file-word text-emerald-400 text-base"></i>
+            <span>Editor Full Screen — Kertas ${escapeHtml(ks.ukuran)} (${dim.w} × ${dim.h})</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-1 bg-slate-800 px-2 py-1 rounded-xl border border-white/10 text-xs">
+            <button type="button" onclick="document.getElementById('fsTplEditor').focus(); document.execCommand('bold',false,null);" class="px-2 py-1 rounded hover:bg-slate-700 font-bold">B</button>
+            <button type="button" onclick="document.getElementById('fsTplEditor').focus(); document.execCommand('italic',false,null);" class="px-2 py-1 rounded hover:bg-slate-700 italic">I</button>
+            <button type="button" onclick="document.getElementById('fsTplEditor').focus(); document.execCommand('underline',false,null);" class="px-2 py-1 rounded hover:bg-slate-700 underline">U</button>
+            <span class="w-px h-4 bg-white/20 mx-1"></span>
+            <button type="button" onclick="document.getElementById('fsTplEditor').focus(); document.execCommand('justifyLeft',false,null);" class="px-2 py-1 rounded hover:bg-slate-700"><i class="fa-solid fa-align-left"></i></button>
+            <button type="button" onclick="document.getElementById('fsTplEditor').focus(); document.execCommand('justifyCenter',false,null);" class="px-2 py-1 rounded hover:bg-slate-700"><i class="fa-solid fa-align-center"></i></button>
+            <button type="button" onclick="document.getElementById('fsTplEditor').focus(); document.execCommand('justifyRight',false,null);" class="px-2 py-1 rounded hover:bg-slate-700"><i class="fa-solid fa-align-right"></i></button>
+            <button type="button" onclick="document.getElementById('fsTplEditor').focus(); document.execCommand('justifyFull',false,null);" class="px-2 py-1 rounded hover:bg-slate-700"><i class="fa-solid fa-align-justify"></i></button>
+          </div>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="applyAndCloseTemplateEditorFullscreen()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">
+              <i class="fa-solid fa-check mr-1"></i> Terapkan & Tutup
+            </button>
+            <button type="button" onclick="document.getElementById('tplEditorFullscreenOverlay')?.remove()" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-rose-600 text-white flex items-center justify-center">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+        </div>
+        <div class="flex-1 overflow-auto p-6 flex justify-center items-start bg-slate-800">
+          <div style="width:${dim.w}; min-width:${dim.w}; min-height:${dim.h}; padding:${ks.marginTop}mm ${ks.marginRight}mm ${ks.marginBottom}mm ${ks.marginLeft}mm; box-sizing:border-box; font-family:'${escapeHtml(font)}', serif; font-size:${sizePt}pt; line-height:${lineH}; color:#000;"
+            class="bg-white shadow-2xl rounded-sm flex flex-col justify-between">
+            <div>
+              <div contenteditable="false" class="select-none pointer-events-none">${kopPreviewHtml}</div>
+              <div id="fsTplEditor" contenteditable="true" class="min-h-[420px] focus:outline-none">${ed.innerHTML}</div>
+            </div>
+            <div contenteditable="false" class="select-none pointer-events-none pt-4">${ttdPreviewHtml}</div>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(overlay);
+    }
+
+    function applyAndCloseTemplateEditorFullscreen() {
+      const fsEd = document.getElementById('fsTplEditor');
+      const mainEd = document.getElementById('tplVisualEditor');
+      if (fsEd && mainEd) {
+        mainEd.innerHTML = fsEd.innerHTML;
+      }
+      document.getElementById('tplEditorFullscreenOverlay')?.remove();
+      if (typeof showToast === 'function') {
+        showToast('Perubahan dari Editor Full Screen diterapkan. Jangan lupa klik Simpan Template.', 'success');
+      }
+    }
+
+    async function deleteTemplateSurat(id) {
+      if (appData.templateSurat.length <= 1) {
+        showToast('Minimal harus tersisa 1 template surat.', 'warning');
+        return;
+      }
+      if (!confirm('Hapus template surat ini?')) return;
+      appData.templateSurat = appData.templateSurat.filter(t => t.id !== id);
+      if (uiState.editingTemplateId === id) {
+        uiState.editingTemplateId = appData.templateSurat[0]?.id || '';
+      }
+      renderApp();
+      await syncAppStateTabs({ APP_TEMPLATE_SURAT: appData.templateSurat });
+      showToast('Template surat dihapus dari APP_TEMPLATE_SURAT.', 'info');
+    }
+
+    function insertMailMergeVar(variableText) {
+      const ed = document.getElementById('tplVisualEditor');
+      if (ed) {
+        insertHtmlAtTplCursor(variableText);
+        return;
+      }
+      const ta = document.getElementById('tplIsiHtml');
+      if (!ta) return;
+      const start = ta.selectionStart;
+      const end = ta.selectionEnd;
+      ta.value = ta.value.substring(0, start) + variableText + ta.value.substring(end);
+      ta.focus();
+      ta.selectionStart = ta.selectionEnd = start + variableText.length;
+    }
+
+    function createNewTemplateSurat() {
+      const id = 'TPL-' + Date.now();
+      appData.templateSurat.push({
+        id,
+        nama: 'Surat Keterangan Baru',
+        kodeKlasifikasi: '470',
+        aktif: true,
+        isNikah: false,
+        tampilkanKop: true,
+        kopMode: 'otomatis',
+        fontFamily: 'Times New Roman',
+        fontSizePt: 12,
+        lineHeight: 1.5,
+        textAlign: 'justify',
+        firstLineIndentCm: 1.25,
+        hangingIndentCm: 0,
+        ttdLayout: 'single',
+        pejabat1Jabatan: `Kepala Desa ${appData.config.namaDesa}`,
+        pejabat1Nama: 'H. SUPARMAN, S.Sos',
+        isiHtml: `<p style="text-align:center; font-weight:bold; text-decoration:underline;">SURAT KETERANGAN</p><p style="text-align:center;">Nomor : {{NOMOR_SURAT}}</p><p>Yang bertanda tangan di bawah ini menerangkan bahwa <strong>{{NAMA}}</strong> (NIK: {{NIK}}) adalah benar warga Desa {{NAMA_DESA}}.</p>`
+      });
+      uiState.editingTemplateId = id;
+      renderApp();
+    }
+
+    async function saveTemplateSuratEditor(e, id) {
+      e.preventDefault();
+      const idx = appData.templateSurat.findIndex(t => t.id === id);
+      if (idx === -1) return;
+      const ed = document.getElementById('tplVisualEditor');
+      let safeLineHeight = parseFloat(String(document.getElementById('tplLineHeight')?.value || '1.5').replace(',', '.'));
+      if (isNaN(safeLineHeight) || safeLineHeight <= 0 || safeLineHeight > 2.5) safeLineHeight = 1.5;
+      appData.templateSurat[idx] = {
+        ...appData.templateSurat[idx],
+        nama: document.getElementById('tplNama').value.trim(),
+        kodeKlasifikasi: document.getElementById('tplKode').value.trim(),
+        kopMode: document.getElementById('tplKopMode').value,
+        tampilkanKop: document.getElementById('tplTampilkanKop')?.checked !== false,
+        fontFamily: document.getElementById('tplFont').value,
+        fontSizePt: parseInt(document.getElementById('tplSize').value, 10) || 12,
+        lineHeight: safeLineHeight,
+        ttdLayout: document.getElementById('tplTtdLayout').value,
+        pejabat1Jabatan: document.getElementById('tplP1Jab').value.trim(),
+        pejabat1Nama: document.getElementById('tplP1Nama').value.trim(),
+        isNikah: document.getElementById('tplIsNikah').checked,
+        firstLineIndentCm: parseFloat(document.getElementById('tplFirstIndent').value) || 0,
+        hangingIndentCm: parseFloat(document.getElementById('tplHangIndent').value) || 0,
+        isiHtml: ed ? ed.innerHTML : (document.getElementById('tplIsiHtml')?.value || '')
+      };
+      renderApp();
+      await syncAppStateTabs({ APP_TEMPLATE_SURAT: appData.templateSurat });
+      showToast('Template surat berhasil disimpan ke APP_TEMPLATE_SURAT!', 'success');
+    }
+
+    function insertTplSignatureTable() {
+      insertHtmlAtTplCursor(`
+        <table style="width:100%; margin-top:20px; text-align:center; border-collapse:collapse;">
+          <tr>
+            <td style="width:50%; vertical-align:top; padding:4px;">Mengetahui,<br>Yang Bersangkutan<br><br><br><br><u><b>{{NAMA}}</b></u></td>
+            <td style="width:50%; vertical-align:top; padding:4px;">{{NAMA_DESA}}, {{TANGGAL_SURAT}}<br>{{JABATAN_TTD}}<br><br><br><br><u><b>{{NAMA_KADES}}</b></u></td>
+          </tr>
+        </table><p><br></p>
+      `);
+    }
+
+    async function importDocxToTemplateEditor(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      if (typeof showToast === 'function') showToast('Membaca file Word (.docx)...', 'info');
+
+      try {
+        if (!window.mammoth) {
+          await new Promise((resolve, reject) => {
+            const s = document.createElement('script');
+            s.src = 'https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js';
+            s.onload = resolve;
+            s.onerror = reject;
+            document.head.appendChild(s);
+          });
+        }
+        const arrayBuffer = await file.arrayBuffer();
+        const result = await window.mammoth.convertToHtml({ arrayBuffer });
+        const ed = document.getElementById('tplVisualEditor');
+        if (ed) ed.innerHTML = result.value || '';
+        if (typeof showToast === 'function') showToast('File .docx berhasil diimpor ke editor! Silakan ganti data contoh dengan variabel Mail-Merge.', 'success');
+      } catch (err) {
+        console.error(err);
+        if (typeof showToast === 'function') showToast('Gagal mengimpor file .docx. Pastikan format file valid.', 'error');
+      } finally {
+        event.target.value = '';
+      }
     }
 
     function initInteractiveRulerDrag() {
@@ -584,63 +1032,6 @@
       window.addEventListener('touchend', () => activeMarker = null);
     }
 
-    function insertMailMergeVar(variableText) {
-      const ta = document.getElementById('tplIsiHtml');
-      if (!ta) return;
-      const start = ta.selectionStart;
-      const end = ta.selectionEnd;
-      ta.value = ta.value.substring(0, start) + variableText + ta.value.substring(end);
-      ta.focus();
-      ta.selectionStart = ta.selectionEnd = start + variableText.length;
-    }
-
-    function createNewTemplateSurat() {
-      const id = 'TPL-' + Date.now();
-      appData.templateSurat.push({
-        id,
-        nama: 'Surat Keterangan Baru',
-        kodeKlasifikasi: '470',
-        aktif: true,
-        isNikah: false,
-        kopMode: 'otomatis',
-        fontFamily: 'Times New Roman',
-        fontSizePt: 12,
-        lineHeight: 1.5,
-        textAlign: 'justify',
-        firstLineIndentCm: 1.25,
-        hangingIndentCm: 0,
-        ttdLayout: 'single',
-        pejabat1Jabatan: `Kepala Desa ${appData.config.namaDesa}`,
-        pejabat1Nama: 'H. SUPARMAN, S.Sos',
-        isiHtml: `<p style="text-align:center; font-weight:bold; text-decoration:underline;">SURAT KETERANGAN</p>\n<p style="text-align:center;">Nomor : {{NOMOR_SURAT}}</p>\n<p>Yang bertanda tangan di bawah ini menerangkan bahwa <strong>{{NAMA}}</strong> (NIK: {{NIK}}) adalah benar warga Desa {{NAMA_DESA}}.</p>`
-      });
-      uiState.editingTemplateId = id;
-      renderApp();
-    }
-
-    async function saveTemplateSuratEditor(e, id) {
-      e.preventDefault();
-      const idx = appData.templateSurat.findIndex(t => t.id === id);
-      if (idx === -1) return;
-      appData.templateSurat[idx] = {
-        ...appData.templateSurat[idx],
-        nama: document.getElementById('tplNama').value.trim(),
-        kodeKlasifikasi: document.getElementById('tplKode').value.trim(),
-        kopMode: document.getElementById('tplKopMode').value,
-        fontFamily: document.getElementById('tplFont').value,
-        fontSizePt: parseInt(document.getElementById('tplSize').value, 10) || 12,
-        ttdLayout: document.getElementById('tplTtdLayout').value,
-        pejabat1Jabatan: document.getElementById('tplP1Jab').value.trim(),
-        pejabat1Nama: document.getElementById('tplP1Nama').value.trim(),
-        isNikah: document.getElementById('tplIsNikah').checked,
-        firstLineIndentCm: parseFloat(document.getElementById('tplFirstIndent').value) || 0,
-        hangingIndentCm: parseFloat(document.getElementById('tplHangIndent').value) || 0,
-        isiHtml: document.getElementById('tplIsiHtml').value
-      };
-      renderApp();
-      await syncAppStateTabs({ APP_TEMPLATE_SURAT: appData.templateSurat });
-      showToast('Template surat berhasil disimpan ke APP_TEMPLATE_SURAT!', 'success');
-    }
 
     // Manajemen Akun, Wilayah & Hak Akses (APP_USERS)
     function findUserByIdentifier(identifier) {
