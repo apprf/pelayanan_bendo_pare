@@ -769,6 +769,8 @@
             ...normalizePendudukRow(row, i + 1)
           }));
         }
+        if (Array.isArray(d.riwayatMutasiMasuk)) appData.riwayatMutasiMasuk = d.riwayatMutasiMasuk;
+        if (Array.isArray(d.riwayatMutasiLahir)) appData.riwayatMutasiLahir = d.riwayatMutasiLahir;
         if (Array.isArray(d.arsipSurat)) appData.arsipSurat = d.arsipSurat;
         if (Array.isArray(d.permohonanSurat)) appData.permohonanSurat = d.permohonanSurat;
         if (Array.isArray(d.permohonanKeRtRw)) appData.permohonanKeRtRw = d.permohonanKeRtRw;

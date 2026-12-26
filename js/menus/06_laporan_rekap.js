@@ -1,6 +1,7 @@
     /*************************************************************************
      * 14. MODUL LAPORAN REKAPITULASI DATA PENDUDUK (8 TABEL + DRILL-DOWN)
      *************************************************************************/
+
     function getFilteredLaporanPenduduk() {
       let list = filterByUserScope(appData.pendudukAktif);
       const f = uiState.laporanFilter;
@@ -72,7 +73,7 @@
       drillDownRegistry[key] = { title, items };
       return key;
     }
-    
+
     function triggerDrillDown(key) {
       const entry = drillDownRegistry[key];
       if (entry) openDrillDownModal(entry.title, entry.items);
@@ -162,6 +163,282 @@
       showToast('Rentang umur laporan diperbarui.', 'success');
     }
 
+    // === HELPER SINKRONISASI MUTASI (TANPA APP_RIWAYAT_MUTASI) & PENDATAAN 2023 ===
+    function parseTanggalMutasiFlex(raw) {
+      if (!raw) return null;
+      if (raw instanceof Date && !Number.isNaN(raw.getTime())) {
+        const y = String(raw.getFullYear());
+        const m = String(raw.getMonth() + 1).padStart(2, '0');
+        const d = String(raw.getDate()).padStart(2, '0');
+        return { year: y, month: m, day: d, iso: `${y}-${m}-${d}`, display: `${d}-${m}-${y}` };
+      }
+      const s = String(raw).trim();
+      if (!s) return null;
+
+      let match = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+      if (match) {
+        const y = match[1];
+        const m = match[2].padStart(2, '0');
+        const d = match[3].padStart(2, '0');
+        return { year: y, month: m, day: d, iso: `${y}-${m}-${d}`, display: `${d}-${m}-${y}` };
+      }
+      match = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/);
+      if (match) {
+        const d = match[1].padStart(2, '0');
+        const m = match[2].padStart(2, '0');
+        const y = match[3];
+        return { year: y, month: m, day: d, iso: `${y}-${m}-${d}`, display: `${d}-${m}-${y}` };
+      }
+      const dt = new Date(s);
+      if (!Number.isNaN(dt.getTime())) {
+        const y = String(dt.getFullYear());
+        const m = String(dt.getMonth() + 1).padStart(2, '0');
+        const d = String(dt.getDate()).padStart(2, '0');
+        return { year: y, month: m, day: d, iso: `${y}-${m}-${d}`, display: `${d}-${m}-${y}` };
+      }
+      return null;
+    }
+
+    function pickMutasiField(obj, keys) {
+      if (!obj || typeof obj !== 'object') return '';
+      for (let i = 0; i < keys.length; i++) {
+        const v = String(obj[keys[i]] ?? '').trim();
+        if (v) return v;
+      }
+      return '';
+    }
+
+    function pickMutasiDate(obj, preferredKeys) {
+      const direct = pickMutasiField(obj, preferredKeys);
+      if (direct) return direct;
+      if (!obj || typeof obj !== 'object') return '';
+      const keys = Object.keys(obj);
+      for (let i = 0; i < keys.length; i++) {
+        const k = keys[i];
+        const kUp = k.toUpperCase();
+        if (
+          kUp.includes('PELAPORAN') ||
+          kUp.includes('MUTASI') ||
+          kUp.includes('PINDAH') ||
+          kUp.includes('MENINGGAL') ||
+          kUp.includes('WAFAT') ||
+          kUp.includes('MASUK') ||
+          kUp.includes('TIMESTAMP') ||
+          kUp.includes('CREATED')
+        ) {
+          if (kUp.includes('TANGGAL') || kUp.includes('TGL') || kUp.includes('DATE') || kUp.includes('TIMESTAMP') || kUp.includes('CREATED')) {
+            const val = String(obj[k] ?? '').trim();
+            if (val && parseTanggalMutasiFlex(val)) return val;
+          }
+        }
+      }
+      return '';
+    }
+
+    function getMergedMutasiLaporan() {
+      const aktifList = Array.isArray(appData.pendudukAktif) ? appData.pendudukAktif : [];
+      const byNik = new Map();
+      aktifList.forEach(p => {
+        const nikKey = String(p['NIK'] || p.nik || '').replace(/\D+/g, '');
+        if (nikKey) byNik.set(nikKey, p);
+      });
+
+      const sources = [
+        {
+          jenis: 'PINDAH MASUK',
+          rows: Array.isArray(appData.riwayatMutasiMasuk) ? appData.riwayatMutasiMasuk : [],
+          dateKeys: [
+            'TANGGAL_PELAPORAN', 'TANGGAL PELAPORAN', 'TGL_PELAPORAN', 'TGL PELAPORAN',
+            'TANGGAL_MASUK', 'TANGGAL MASUK', 'TGL_MASUK', 'TGL MASUK',
+            'TANGGAL', 'TGL', 'TIMESTAMP', 'CREATED_AT',
+            'tanggal_pelaporan', 'tanggalPelaporan', 'tanggalMasuk', 'tanggal_masuk', 'tanggal', 'createdAt'
+          ]
+        },
+        {
+          jenis: 'LAHIR',
+          rows: Array.isArray(appData.riwayatMutasiLahir) ? appData.riwayatMutasiLahir : [],
+          dateKeys: [
+            'TANGGAL_PELAPORAN', 'TANGGAL PELAPORAN', 'TGL_PELAPORAN', 'TGL PELAPORAN',
+            'TANGGAL_LAHIR', 'TANGGAL LAHIR', 'TGL_LAHIR', 'TGL LAHIR', 'TGL. LAHIR',
+            'TANGGAL', 'TGL', 'TIMESTAMP', 'CREATED_AT',
+            'tanggal_pelaporan', 'tanggalPelaporan', 'tanggalLahir', 'tanggal_lahir', 'tanggal', 'createdAt'
+          ]
+        },
+        {
+          jenis: 'PINDAH KELUAR',
+          rows: Array.isArray(appData.pendudukPindah) ? appData.pendudukPindah : [],
+          dateKeys: [
+            'TANGGAL_PELAPORAN', 'TANGGAL PELAPORAN', 'TGL_PELAPORAN', 'TGL PELAPORAN',
+            'TANGGAL_PINDAH', 'TANGGAL PINDAH', 'TGL_PINDAH', 'TGL PINDAH', 'TGL PINDAH KELUAR',
+            'TANGGAL', 'TGL', 'TIMESTAMP', 'CREATED_AT',
+            'tanggal_pelaporan', 'tanggalPelaporan', 'tanggalPindah', 'tanggal_pindah', 'tanggal', 'createdAt'
+          ]
+        },
+        {
+          jenis: 'KEMATIAN',
+          rows: Array.isArray(appData.pendudukMeninggal) ? appData.pendudukMeninggal : [],
+          dateKeys: [
+            'TANGGAL_PELAPORAN', 'TANGGAL PELAPORAN', 'TGL_PELAPORAN', 'TGL PELAPORAN',
+            'TANGGAL_MENINGGAL', 'TANGGAL MENINGGAL', 'TGL_MENINGGAL', 'TGL MENINGGAL',
+            'TANGGAL_WAFAT', 'TANGGAL WAFAT', 'TGL_WAFAT', 'TGL WAFAT', 'TANGGAL_KEMATIAN', 'TANGGAL KEMATIAN',
+            'TANGGAL', 'TGL', 'TIMESTAMP', 'CREATED_AT',
+            'tanggal_pelaporan', 'tanggalPelaporan', 'tanggalMeninggal', 'tanggal_meninggal', 'tanggal', 'createdAt'
+          ]
+        }
+      ];
+
+      const seen = new Set();
+      const result = [];
+
+      sources.forEach(({ jenis, rows, dateKeys }) => {
+        rows.forEach(item => {
+          if (!item || typeof item !== 'object') return;
+          const nikClean = pickMutasiField(item, ['NIK', 'nik', 'nik_penduduk']).replace(/\D+/g, '');
+          const master = (nikClean && byNik.get(nikClean)) || null;
+          const rawTgl = pickMutasiDate(item, dateKeys);
+          const parsed = parseTanggalMutasiFlex(rawTgl);
+
+          const nama = pickMutasiField(item, ['NAMA', 'nama', 'namaLengkap']) || pickMutasiField(master, ['NAMA', 'nama']) || '-';
+          const noKK = pickMutasiField(item, ['KK', 'noKK', 'no_kk']) || pickMutasiField(master, ['KK', 'noKK']) || '-';
+          const jk = pickMutasiField(item, ['JENIS KELAMIN', 'jenisKelamin', 'jk']) || pickMutasiField(master, ['JENIS KELAMIN']) || 'LAKI-LAKI';
+          const dusun = pickMutasiField(item, ['DUSUN', 'dusun']) || pickMutasiField(master, ['DUSUN']) || '';
+          const rtrw = pickMutasiField(item, ['RT/RW', 'rtrw', 'rt_rw']) || pickMutasiField(master, ['RT/RW']) || '';
+          const tglPelaporan = parsed ? parsed.display : (rawTgl || '-');
+
+          const dedupKey = `${jenis}|${nikClean || nama.toUpperCase()}|${parsed ? parsed.iso : tglPelaporan}`;
+          if (seen.has(dedupKey)) return;
+          seen.add(dedupKey);
+
+          result.push({
+            jenis_mutasi: jenis,
+            tanggal_pelaporan: tglPelaporan,
+            tanggal_iso: parsed ? parsed.iso : '',
+            year: parsed ? parsed.year : '',
+            month: parsed ? parsed.month : '',
+            nik: nikClean || '-',
+            noKK,
+            nama,
+            jk,
+            dusun,
+            rtrw,
+            status_pendataan: master ? 'TERDAFTAR AKTIF' : ((jenis === 'PINDAH KELUAR' || jenis === 'KEMATIAN') ? 'TIDAK DI TAB AKTIF' : 'BELUM TERSINKRON'),
+            sourceRef: master || item
+          });
+        });
+      });
+
+      result.sort((a, b) => (b.tanggal_iso || '').localeCompare(a.tanggal_iso || ''));
+      return result;
+    }
+
+    function getFilteredMutasiLaporan() {
+      const f = uiState.laporanFilter || {};
+      const bulanNorm = f.bulan ? String(f.bulan).trim().padStart(2, '0') : '';
+      const tahunNorm = f.tahun ? String(f.tahun).trim() : '';
+      return getMergedMutasiLaporan().filter(m => {
+        if (tahunNorm && m.year !== tahunNorm) return false;
+        if (bulanNorm && m.month !== bulanNorm) return false;
+        if (f.dusun && String(m.dusun || '').toUpperCase() !== f.dusun.toUpperCase()) return false;
+        if (f.rtrw && String(m.rtrw || '').toUpperCase() !== f.rtrw.toUpperCase()) return false;
+        return true;
+      });
+    }
+
+    function exportLaporanMutasiExcel() {
+      try {
+        const f = uiState.laporanFilter || {};
+        const mutasiList = getFilteredMutasiLaporan();
+        const periodeLabel = (f.bulan || f.tahun) ? `Bulan ${f.bulan || 'Semua'} - Tahun ${f.tahun || 'Semua'}` : 'Semua Periode';
+        const rowsHtml = mutasiList.map((m, i) => `
+          <tr>
+            <td style="text-align:center;">${i + 1}</td>
+            <td>${escapeHtml(m.jenis_mutasi)}</td>
+            <td>${escapeHtml(m.tanggal_pelaporan)}</td>
+            <td style="mso-number-format:'\\@';">${escapeHtml(m.nik)}</td>
+            <td style="mso-number-format:'\\@';">${escapeHtml(m.noKK)}</td>
+            <td>${escapeHtml(m.nama)}</td>
+            <td>${escapeHtml(m.dusun)} (${escapeHtml(m.rtrw)})</td>
+            <td>${escapeHtml(m.status_pendataan)}</td>
+          </tr>`).join('');
+
+        const html = `
+          <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+          <head><meta charset="UTF-8"><style>
+            body { font-family: Calibri, Arial, sans-serif; font-size: 11pt; }
+            table { border-collapse: collapse; width: 100%; }
+            th { background:#065f46; color:#fff; border:1px solid #0f172a; padding:6px 8px; }
+            td { border:1px solid #64748b; padding:5px 8px; }
+          </style></head>
+          <body>
+            <h3>LAPORAN REKAP MUTASI PENDUDUK (SINKRON PENDATAAN 2023)</h3>
+            <p>Periode: ${escapeHtml(periodeLabel)} | Jumlah Baris: ${mutasiList.length}</p>
+            <table>
+              <thead>
+                <tr>
+                  <th>No</th><th>jenis_mutasi</th><th>tanggal_pelaporan</th><th>NIK</th><th>No. KK</th><th>Nama</th><th>Dusun / RT-RW</th><th>Status PENDATAAN 2023</th>
+                </tr>
+              </thead>
+              <tbody>${rowsHtml || '<tr><td colspan="8" style="text-align:center;">Tidak ada data mutasi.</td></tr>'}</tbody>
+            </table>
+          </body></html>`;
+
+        const blob = new Blob(['\ufeff', html], { type: 'application/vnd.ms-excel;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `rekap_mutasi_pendataan_2023_${String(f.tahun || 'semua')}_${String(f.bulan || 'all')}.xls`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        if (typeof showToast === 'function') showToast('File Excel berhasil diunduh.', 'success');
+      } catch (err) {
+        console.error(err);
+        if (typeof showToast === 'function') showToast('Gagal mengekspor Excel.', 'error');
+      }
+    }
+
+    function cetakLaporanMutasiBulanan() {
+      const f = uiState.laporanFilter || {};
+      const mutasiList = getFilteredMutasiLaporan();
+      const periodeLabel = (f.bulan || f.tahun) ? `Bulan ${f.bulan || 'Semua'} / Tahun ${f.tahun || 'Semua'}` : 'Semua Periode';
+      const rowsHtml = mutasiList.map((m, i) => `
+        <tr>
+          <td style="text-align:center;">${i + 1}</td>
+          <td><strong>${escapeHtml(m.jenis_mutasi)}</strong></td>
+          <td>${escapeHtml(m.tanggal_pelaporan)}</td>
+          <td>${escapeHtml(m.nik)}</td>
+          <td>${escapeHtml(m.noKK)}</td>
+          <td>${escapeHtml(m.nama)}</td>
+          <td>${escapeHtml(m.dusun)} (${escapeHtml(m.rtrw)})</td>
+          <td>${escapeHtml(m.status_pendataan)}</td>
+        </tr>`).join('');
+
+      const win = window.open('', '_blank', 'width=1100,height=750');
+      if (!win) {
+        if (typeof showToast === 'function') showToast('Pop-up cetak diblokir browser.', 'warning');
+        return;
+      }
+      win.document.open();
+      win.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Cetak Rekap Mutasi</title>
+        <style>
+          @page { size: A4 landscape; margin: 12mm; }
+          body { font-family: Arial, sans-serif; font-size: 9.5pt; color:#0f172a; }
+          table { width:100%; border-collapse:collapse; margin-top:10px; }
+          th, td { border:1px solid #334155; padding:5px 7px; }
+          th { background:#e2e8f0; text-align:left; }
+        </style></head><body>
+        <h2 style="margin:0;">LAPORAN REKAP MUTASI PENDUDUK BULANAN</h2>
+        <div style="font-size:9pt; color:#475569; margin-top:4px;">Periode: ${escapeHtml(periodeLabel)} | Acuan Aktif: PENDATAAN 2023 | Total Mutasi: ${mutasiList.length}</div>
+        <table>
+          <thead><tr><th>No</th><th>jenis_mutasi</th><th>tanggal_pelaporan</th><th>NIK</th><th>No. KK</th><th>Nama</th><th>Dusun / RT-RW</th><th>Status PENDATAAN 2023</th></tr></thead>
+          <tbody>${rowsHtml || '<tr><td colspan="8" style="text-align:center;">Tidak ada data mutasi pada periode ini.</td></tr>'}</tbody>
+        </table>
+      </body></html>`);
+      win.document.close();
+      setTimeout(() => { win.focus(); win.print(); }, 300);
+    }
+
     function renderLaporanPendudukView() {
       drillDownRegistry = {};
       const data = getFilteredLaporanPenduduk();
@@ -241,7 +518,6 @@
       const listAnggotaKeluarga = [...wargaTanpaKk];
 
       kkMapLaporan.forEach(members => {
-        // Cari anggota dengan SHDK KEPALA KELUARGA; jika tidak ada, ambil anggota pertama agar 1 KK tetap terhitung 1
         let idxKkHead = members.findIndex(m => String(m['SHDK'] || '').trim().toUpperCase().includes('KEPALA'));
         if (idxKkHead === -1) idxKkHead = 0;
 
@@ -299,22 +575,23 @@
         { label: 'Usia < 17 Tahun (Sudah/Pernah Kawin)', ...countLP(pemilihKawin) }
       ];
 
-      // 8. Mutasi Penduduk
-      const mutasiFiltered = (appData.riwayatMutasi || []).filter(m => {
-        if (f.tahun && !String(m.tanggal || '').startsWith(f.tahun)) return false;
-        if (f.bulan && String(m.tanggal || '').slice(5, 7) !== f.bulan) return false;
-        if (f.dusun && String(m.dusun || '').toUpperCase() !== f.dusun.toUpperCase()) return false;
-        return true;
-      });
-      const mapMutasiToPseudo = (mList) => mList.map(m => {
-        const found = appData.pendudukAktif.find(p => p['NIK'] === m.nik) || appData.pendudukPindah.find(p => p['NIK'] === m.nik) || appData.pendudukMeninggal.find(p => p['NIK'] === m.nik);
-        return found || { 'NAMA': m.nama, 'NIK': m.nik, 'JENIS KELAMIN': 'LAKI-LAKI', 'DUSUN': m.dusun, 'RT/RW': m.rtrw };
-      });
+      // 8. Mutasi Penduduk (Gabungan 4 sumber aktif tanpa APP_RIWAYAT_MUTASI, sinkron PENDATAAN 2023)
+      const mutasiFiltered = getFilteredMutasiLaporan();
+      const mapMutasiToPseudo = (mList) => mList.map(m => ({
+        'NAMA': m.nama,
+        'NIK': m.nik,
+        'KK': m.noKK,
+        'JENIS KELAMIN': m.jk,
+        'DUSUN': m.dusun,
+        'RT/RW': m.rtrw,
+        'jenis_mutasi': m.jenis_mutasi,
+        'tanggal_pelaporan': m.tanggal_pelaporan
+      }));
       const t8 = [
-        { label: 'Pindah Masuk', ...countLP(mapMutasiToPseudo(mutasiFiltered.filter(m => String(m.jenis).includes('MASUK')))) },
-        { label: 'Pindah Keluar', ...countLP(mapMutasiToPseudo(mutasiFiltered.filter(m => String(m.jenis).includes('KELUAR')))) },
-        { label: 'Lahir', ...countLP(mapMutasiToPseudo(mutasiFiltered.filter(m => String(m.jenis).includes('LAHIR')))) },
-        { label: 'Wafat / Meninggal', ...countLP(mapMutasiToPseudo(mutasiFiltered.filter(m => String(m.jenis).includes('KEMATIAN') || String(m.jenis).includes('WAFAT')))) }
+        { label: 'Pindah Masuk', ...countLP(mapMutasiToPseudo(mutasiFiltered.filter(m => m.jenis_mutasi === 'PINDAH MASUK'))) },
+        { label: 'Pindah Keluar', ...countLP(mapMutasiToPseudo(mutasiFiltered.filter(m => m.jenis_mutasi === 'PINDAH KELUAR'))) },
+        { label: 'Lahir', ...countLP(mapMutasiToPseudo(mutasiFiltered.filter(m => m.jenis_mutasi === 'LAHIR'))) },
+        { label: 'Wafat / Meninggal', ...countLP(mapMutasiToPseudo(mutasiFiltered.filter(m => m.jenis_mutasi === 'KEMATIAN'))) }
       ];
 
       return `
@@ -324,14 +601,17 @@
             <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div>
                 <h1 class="text-xl font-extrabold text-slate-900">Laporan Rekapitulasi Data Penduduk (8 Tabel Statistik)</h1>
-                <p class="text-xs text-slate-500">Klik baris mana pun pada ke-8 tabel untuk melihat rincian daftar nama warga (Drill-Down Interaktif).</p>
+                <p class="text-xs text-slate-500">Tabel #1–#7 menampilkan rekap aktif <em>real-time</em> (PENDATAAN 2023). Filter Bulan/Tahun menyaring Tabel #8 (Mutasi Penduduk gabungan tanpa APP_RIWAYAT_MUTASI).</p>
               </div>
               <div class="flex flex-wrap gap-2">
                 <button type="button" onclick="loadFromGasBackend(true)" class="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 inline-flex items-center gap-1.5">
                   <i class="fa-solid fa-arrows-rotate"></i> Rekap Ulang (Tarik Cloud)
                 </button>
-                <button type="button" onclick="window.print()" class="px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 text-xs font-bold hover:bg-slate-50 inline-flex items-center gap-1.5">
-                  <i class="fa-solid fa-print"></i> Cetak Laporan
+                <button type="button" onclick="exportLaporanMutasiExcel()" class="px-4 py-2.5 rounded-xl bg-sky-600 text-white text-xs font-bold hover:bg-sky-700 inline-flex items-center gap-1.5">
+                  <i class="fa-solid fa-file-excel"></i> Ekspor Excel
+                </button>
+                <button type="button" onclick="cetakLaporanMutasiBulanan()" class="px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 text-xs font-bold hover:bg-slate-50 inline-flex items-center gap-1.5">
+                  <i class="fa-solid fa-print"></i> Cetak Mutasi
                 </button>
               </div>
             </div>
@@ -372,4 +652,5 @@
         </div>
       `;
     }
+
 
