@@ -1098,7 +1098,6 @@
               </table>
             </div>
           </div>
-          ${renderPbbPermissionsSection_()}
         </div>
       `;
     }
@@ -1160,7 +1159,9 @@
         scopeType: found.scopeType || 'ALL',
         scopeValues: Array.isArray(found.scopeValues) ? found.scopeValues : ['ALL'],
         allowedMenus: Array.isArray(found.allowedMenus) ? found.allowedMenus : ALL_MENU_ITEMS.map(m => m.id),
-        allowedRegisters: Array.isArray(found.allowedRegisters) ? found.allowedRegisters : ['pelayanan', 'keluar', 'masuk', 'sk', 'waris', 'custom']
+        allowedRegisters: Array.isArray(found.allowedRegisters) ? found.allowedRegisters : ['pelayanan', 'keluar', 'masuk', 'sk', 'waris', 'custom'],
+        pbbPermissions: (found.pbbPermissions && typeof found.pbbPermissions === 'object') ? found.pbbPermissions : {},
+        pbbScope: found.pbbScope === 'penarik' ? 'penarik' : 'semua'
       } : {
         id: '',
         username: '',
@@ -1173,6 +1174,8 @@
         scopeValues: ['ALL'],
         allowedMenus: ['beranda', 'master_penduduk', 'input_penduduk', 'permohonan_rtrw', 'profil_saya'],
         allowedRegisters: ['pelayanan', 'keluar', 'masuk', 'sk', 'waris', 'custom'],
+        pbbPermissions: { inputEdit: false, splitNop: false, bayar: false, lihatRekap: false },
+        pbbScope: 'semua',
         canVerifyPenduduk: false,
         canManagePengumuman: false,
         canManageStruktur: false,
@@ -1277,6 +1280,39 @@
               `).join('')}
             </div>
           </div>
+          
+          <!-- 2c. Centang Hak Akses Sub-Modul & Cakupan Data PBB Desa -->
+          <div class="p-3.5 rounded-xl bg-teal-50/70 border border-teal-200 space-y-2.5">
+            <div>
+              <div class="text-xs font-extrabold text-teal-900">2c. Hak Akses Sub-Modul & Cakupan Data PBB Desa</div>
+              <div class="text-[11px] text-teal-700/80">Pilih fitur PBB yang boleh diakses & cakupan data untuk akun ini (jika menu <em>PBB Desa</em> dicentang).</div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+              <label class="flex items-center gap-2 text-xs cursor-pointer">
+                <input type="checkbox" id="usrPbbInputEdit" ${u.pbbPermissions?.inputEdit ? 'checked' : ''} class="w-4 h-4 rounded text-teal-600" />
+                <span>Input & Edit Objek Pajak (SPPT + GPS + Foto)</span>
+              </label>
+              <label class="flex items-center gap-2 text-xs cursor-pointer">
+                <input type="checkbox" id="usrPbbSplitNop" ${u.pbbPermissions?.splitNop ? 'checked' : ''} class="w-4 h-4 rounded text-teal-600" />
+                <span>Pemecahan (Split) NOP Induk</span>
+              </label>
+              <label class="flex items-center gap-2 text-xs cursor-pointer">
+                <input type="checkbox" id="usrPbbBayar" ${u.pbbPermissions?.bayar ? 'checked' : ''} class="w-4 h-4 rounded text-teal-600" />
+                <span>Input Laporan Lunas / Belum Lunas</span>
+              </label>
+              <label class="flex items-center gap-2 text-xs cursor-pointer">
+                <input type="checkbox" id="usrPbbLihatRekap" ${u.pbbPermissions?.lihatRekap ? 'checked' : ''} class="w-4 h-4 rounded text-teal-600" />
+                <span>Lihat Rekap & Cetak PBB</span>
+              </label>
+            </div>
+            <div class="pt-2 border-t border-teal-200/80 flex flex-col sm:flex-row sm:items-center gap-2 text-xs">
+              <span class="font-bold text-teal-900">Cakupan Data PBB:</span>
+              <select id="usrPbbScope" class="px-3 py-1.5 rounded-lg border border-teal-300 bg-white font-semibold text-slate-800">
+                <option value="semua" ${u.pbbScope !== 'penarik' ? 'selected' : ''}>Lihat Semua Data PBB Desa</option>
+                <option value="penarik" ${u.pbbScope === 'penarik' ? 'selected' : ''}>Hanya Sesuai Nama Akun (Petugas Tarik)</option>
+              </select>
+            </div>
+          </div>
 
           <!-- 3, 4 & 5. Hak Khusus Verifikasi, Pengumuman & Struktur Desa -->
           <div class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
@@ -1354,6 +1390,17 @@
         scopeValues,
         allowedMenus: role === 'admin_lengkap' ? ALL_MENU_ITEMS.map(m => m.id) : allowedMenus,
         allowedRegisters: role === 'admin_lengkap' ? allRegisterIds : allowedRegisters,
+        pbbPermissions: role === 'admin_lengkap'
+          ? { inputEdit: true, splitNop: true, bayar: true, lihatRekap: true }
+          : {
+              inputEdit: Boolean(document.getElementById('usrPbbInputEdit')?.checked),
+              splitNop: Boolean(document.getElementById('usrPbbSplitNop')?.checked),
+              bayar: Boolean(document.getElementById('usrPbbBayar')?.checked),
+              lihatRekap: Boolean(document.getElementById('usrPbbLihatRekap')?.checked)
+            },
+        pbbScope: role === 'admin_lengkap'
+          ? 'semua'
+          : (document.getElementById('usrPbbScope')?.value === 'penarik' ? 'penarik' : 'semua'),
         canVerifyPenduduk: role === 'admin_lengkap' ? true : document.getElementById('usrCanVerify').checked,
         canManagePengumuman: role === 'admin_lengkap' ? true : document.getElementById('usrCanPengumuman').checked,
         canManageStruktur: role === 'admin_lengkap' ? true : document.getElementById('usrCanStruktur').checked,
@@ -1515,117 +1562,4 @@
       renderApp();
       await syncAppStateTabs({ APP_USERS: appData.users });
       showToast(`Akun pengguna "${targetUser ? targetUser.nama : userId}" dihapus dari APP_USERS.`, 'info');
-    }
-
-    // =========================================================================
-    // HAK AKSES MODUL PBB PER ROLE (APP_CONFIG.pbbPermissions)
-    // =========================================================================
-    function getPbbRoleOptions_() {
-      const base = [
-        { key: 'admin_lengkap',      label: 'Admin Lengkap' },
-        { key: 'operator_pelayanan', label: 'Operator Pelayanan' },
-        { key: 'ketua_rt',           label: 'Ketua RT' },
-        { key: 'ketua_rw',           label: 'Ketua RW' },
-        { key: 'kasun',              label: 'Kasun' }
-      ];
-      const extra = Array.isArray(appData?.permohonanRoleConfig) ? appData.permohonanRoleConfig : [];
-      extra.forEach(r => {
-        const k = String(r.kode || '').trim().toLowerCase();
-        if (k && !base.some(b => b.key === k)) {
-          base.push({ key: k, label: r.label || k });
-        }
-      });
-      return base;
-    }
-
-    const PBB_PERMISSION_ROWS = [
-      { key: 'inputObjek', label: 'Input & Edit Objek Pajak (SPPT + GPS)' },
-      { key: 'splitNop',   label: 'Pemecahan (Split) NOP Induk' },
-      { key: 'laporBayar', label: 'Input Laporan Lunas / Belum Lunas' },
-      { key: 'lihatRekap', label: 'Lihat Rekap & Cetak PBB' }
-    ];
-
-    function getPbbPermissionsConfig_() {
-      const fallback = (typeof getDefaultConfig === 'function' && getDefaultConfig().pbbPermissions) || {
-        inputObjek: ['admin_lengkap', 'operator_pelayanan'],
-        splitNop: ['admin_lengkap'],
-        laporBayar: ['admin_lengkap', 'operator_pelayanan', 'ketua_rt'],
-        lihatRekap: ['admin_lengkap', 'operator_pelayanan', 'ketua_rt']
-      };
-      const cfg = (appData && appData.config && appData.config.pbbPermissions) || {};
-      const out = {};
-      PBB_PERMISSION_ROWS.forEach(row => {
-        out[row.key] = Array.isArray(cfg[row.key])
-          ? cfg[row.key].map(x => String(x).toLowerCase())
-          : [...(fallback[row.key] || [])];
-      });
-      return out;
-    }
-
-    function renderPbbPermissionsSection_() {
-      const roles = getPbbRoleOptions_();
-      const perms = getPbbPermissionsConfig_();
-      return `
-        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs space-y-3">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 class="text-sm font-extrabold text-slate-900">Hak Akses Modul PBB per Peran (Role)</h3>
-              <p class="text-xs text-slate-500">Menyesuaikan peran utama di <strong>APP_USERS</strong> & peran kustom Anda.</p>
-            </div>
-            <button type="button" onclick="simpanPbbPermissionsSetting()"
-              class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">
-              Simpan Hak Akses PBB
-            </button>
-          </div>
-          <div class="overflow-x-auto">
-            <table class="w-full text-xs border-collapse">
-              <thead>
-                <tr class="bg-slate-50 border-b border-slate-200 text-slate-600">
-                  <th class="p-2.5 text-left">Fitur Modul PBB</th>
-                  ${roles.map(r => `<th class="p-2.5 text-center">${escapeHtml(r.label)}</th>`).join('')}
-                </tr>
-              </thead>
-              <tbody>
-                ${PBB_PERMISSION_ROWS.map(row => `
-                  <tr class="border-b border-slate-100">
-                    <td class="p-2.5 font-semibold text-slate-700">${escapeHtml(row.label)}</td>
-                    ${roles.map(r => {
-                      const locked = r.key === 'admin_lengkap';
-                      const checked = locked || (perms[row.key] || []).includes(r.key);
-                      return `
-                        <td class="p-2.5 text-center">
-                          <input type="checkbox"
-                            data-pbb-perm="${row.key}"
-                            data-pbb-role="${escapeHtml(r.key)}"
-                            ${checked ? 'checked' : ''}
-                            ${locked ? 'disabled' : ''}
-                            class="w-4 h-4 rounded text-emerald-600" />
-                        </td>
-                      `;
-                    }).join('')}
-                  </tr>
-                `).join('')}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      `;
-    }
-
-    async function simpanPbbPermissionsSetting() {
-      const nextPerms = {};
-      PBB_PERMISSION_ROWS.forEach(row => { nextPerms[row.key] = ['admin_lengkap']; });
-
-      document.querySelectorAll('input[type="checkbox"][data-pbb-perm]').forEach(cb => {
-        const key = cb.getAttribute('data-pbb-perm');
-        const role = cb.getAttribute('data-pbb-role');
-        if (cb.checked && nextPerms[key] && !nextPerms[key].includes(role)) {
-          nextPerms[key].push(role);
-        }
-      });
-
-      appData.config.pbbPermissions = nextPerms;
-      saveLocalCache();
-      await syncAppStateTabs({ APP_CONFIG: appData.config });
-      showToast('Hak akses modul PBB berhasil disimpan ke APP_CONFIG!', 'success');
     }

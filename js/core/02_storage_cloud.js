@@ -531,6 +531,7 @@
         if (document.hidden) return;
         if (appData.config.modeAplikasi === 'REAL' && syncStatus.state !== 'syncing') {
           quickSyncFromGasBackend(false);
+          if (typeof pbbQuickSyncIfNeeded === 'function') pbbQuickSyncIfNeeded(false);
         }
       }, AUTO_SYNC_INTERVAL_MS);
     }
@@ -1270,16 +1271,44 @@
         throw new Error((json && json.message) || 'Gagal memuat data PBB dari Cloud.');
       }
 
-      window.pbbState = {
+    window.pbbState = {
         tahun: th || (json.tahun && json.tahun !== 'ALL' ? json.tahun : String(new Date().getFullYear())),
         tahunList: Array.isArray(json.tahun_list) ? json.tahun_list : [],
         objek: Array.isArray(json.objek) ? json.objek : [],
+        signature: json.signature || '',
         lastSync: new Date().toISOString()
       };
       try {
         localStorage.setItem('SIMDESA_PBB_CACHE_' + (th || 'AKTIF'), JSON.stringify(window.pbbState));
       } catch (e) {}
       return window.pbbState;
+    }
+
+    async function pbbQuickSyncIfNeeded(force = false) {
+      if (window.__pbbAutoSyncing) return false;
+      if (appData?.config?.modeAplikasi === 'DEMO') return false;
+      const st = window.pbbState || {};
+      const lastMs = st.lastSync ? new Date(st.lastSync).getTime() : 0;
+      const tenMin = 10 * 60 * 1000;
+      if (!force && lastMs && (Date.now() - lastMs) < tenMin && Array.isArray(st.objek) && st.objek.length > 0) {
+        return false;
+      }
+      window.__pbbAutoSyncing = true;
+      try {
+        const prevSig = st.signature || '';
+        const nextSt = await pbbFetchCloud(st.tahun || '');
+        if (force || nextSt.signature !== prevSig) {
+          if (typeof activeTab !== 'undefined' && activeTab === 'pbb_desa' && typeof renderApp === 'function') {
+            renderApp();
+          }
+        }
+        return true;
+      } catch (err) {
+        console.warn('Quick sync PBB dilewati:', err);
+        return false;
+      } finally {
+        window.__pbbAutoSyncing = false;
+      }
     }
 
     async function pbbFetchRiwayat(nop) {
