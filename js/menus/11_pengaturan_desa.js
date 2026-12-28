@@ -1098,6 +1098,7 @@
               </table>
             </div>
           </div>
+          ${renderPbbPermissionsSection_()}
         </div>
       `;
     }
@@ -1514,4 +1515,117 @@
       renderApp();
       await syncAppStateTabs({ APP_USERS: appData.users });
       showToast(`Akun pengguna "${targetUser ? targetUser.nama : userId}" dihapus dari APP_USERS.`, 'info');
+    }
+
+    // =========================================================================
+    // HAK AKSES MODUL PBB PER ROLE (APP_CONFIG.pbbPermissions)
+    // =========================================================================
+    function getPbbRoleOptions_() {
+      const base = [
+        { key: 'admin_lengkap',      label: 'Admin Lengkap' },
+        { key: 'operator_pelayanan', label: 'Operator Pelayanan' },
+        { key: 'ketua_rt',           label: 'Ketua RT' },
+        { key: 'ketua_rw',           label: 'Ketua RW' },
+        { key: 'kasun',              label: 'Kasun' }
+      ];
+      const extra = Array.isArray(appData?.permohonanRoleConfig) ? appData.permohonanRoleConfig : [];
+      extra.forEach(r => {
+        const k = String(r.kode || '').trim().toLowerCase();
+        if (k && !base.some(b => b.key === k)) {
+          base.push({ key: k, label: r.label || k });
+        }
+      });
+      return base;
+    }
+
+    const PBB_PERMISSION_ROWS = [
+      { key: 'inputObjek', label: 'Input & Edit Objek Pajak (SPPT + GPS)' },
+      { key: 'splitNop',   label: 'Pemecahan (Split) NOP Induk' },
+      { key: 'laporBayar', label: 'Input Laporan Lunas / Belum Lunas' },
+      { key: 'lihatRekap', label: 'Lihat Rekap & Cetak PBB' }
+    ];
+
+    function getPbbPermissionsConfig_() {
+      const fallback = (typeof getDefaultConfig === 'function' && getDefaultConfig().pbbPermissions) || {
+        inputObjek: ['admin_lengkap', 'operator_pelayanan'],
+        splitNop: ['admin_lengkap'],
+        laporBayar: ['admin_lengkap', 'operator_pelayanan', 'ketua_rt'],
+        lihatRekap: ['admin_lengkap', 'operator_pelayanan', 'ketua_rt']
+      };
+      const cfg = (appData && appData.config && appData.config.pbbPermissions) || {};
+      const out = {};
+      PBB_PERMISSION_ROWS.forEach(row => {
+        out[row.key] = Array.isArray(cfg[row.key])
+          ? cfg[row.key].map(x => String(x).toLowerCase())
+          : [...(fallback[row.key] || [])];
+      });
+      return out;
+    }
+
+    function renderPbbPermissionsSection_() {
+      const roles = getPbbRoleOptions_();
+      const perms = getPbbPermissionsConfig_();
+      return `
+        <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="text-sm font-extrabold text-slate-900">Hak Akses Modul PBB per Peran (Role)</h3>
+              <p class="text-xs text-slate-500">Menyesuaikan peran utama di <strong>APP_USERS</strong> & peran kustom Anda.</p>
+            </div>
+            <button type="button" onclick="simpanPbbPermissionsSetting()"
+              class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700">
+              Simpan Hak Akses PBB
+            </button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs border-collapse">
+              <thead>
+                <tr class="bg-slate-50 border-b border-slate-200 text-slate-600">
+                  <th class="p-2.5 text-left">Fitur Modul PBB</th>
+                  ${roles.map(r => `<th class="p-2.5 text-center">${escapeHtml(r.label)}</th>`).join('')}
+                </tr>
+              </thead>
+              <tbody>
+                ${PBB_PERMISSION_ROWS.map(row => `
+                  <tr class="border-b border-slate-100">
+                    <td class="p-2.5 font-semibold text-slate-700">${escapeHtml(row.label)}</td>
+                    ${roles.map(r => {
+                      const locked = r.key === 'admin_lengkap';
+                      const checked = locked || (perms[row.key] || []).includes(r.key);
+                      return `
+                        <td class="p-2.5 text-center">
+                          <input type="checkbox"
+                            data-pbb-perm="${row.key}"
+                            data-pbb-role="${escapeHtml(r.key)}"
+                            ${checked ? 'checked' : ''}
+                            ${locked ? 'disabled' : ''}
+                            class="w-4 h-4 rounded text-emerald-600" />
+                        </td>
+                      `;
+                    }).join('')}
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    }
+
+    async function simpanPbbPermissionsSetting() {
+      const nextPerms = {};
+      PBB_PERMISSION_ROWS.forEach(row => { nextPerms[row.key] = ['admin_lengkap']; });
+
+      document.querySelectorAll('input[type="checkbox"][data-pbb-perm]').forEach(cb => {
+        const key = cb.getAttribute('data-pbb-perm');
+        const role = cb.getAttribute('data-pbb-role');
+        if (cb.checked && nextPerms[key] && !nextPerms[key].includes(role)) {
+          nextPerms[key].push(role);
+        }
+      });
+
+      appData.config.pbbPermissions = nextPerms;
+      saveLocalCache();
+      await syncAppStateTabs({ APP_CONFIG: appData.config });
+      showToast('Hak akses modul PBB berhasil disimpan ke APP_CONFIG!', 'success');
     }

@@ -274,6 +274,7 @@
         case 'persuratan': activeContentHtml = renderPersuratanPage(); break;
         case 'register_arsip': activeContentHtml = renderRegisterArsipView(); break;
         case 'permohonan_rtrw': activeContentHtml = renderPermohonanRtRwPage(); break;
+        case 'pbb_desa': activeContentHtml = renderPbbDesaView(); break;
         case 'struktur_desa': activeContentHtml = renderStrukturDesaView(); break;
         case 'profil_saya': activeContentHtml = renderProfilSayaView(); break;
         case 'pengaturan': activeContentHtml = renderPengaturanView(); break;

@@ -1248,3 +1248,75 @@
       return `<i class="fa-solid ${iconClass}" title="${escapeHtml(titleText)}"></i>`;
     }
 
+    // =========================================================================
+    // 5. INTEGRASI CLOUD & CACHE MODUL PBB (PBB_AKTIF & PBB_RIWAYAT)
+    // =========================================================================
+    window.pbbState = window.pbbState || {
+      tahun: (appData && appData.config && appData.config.pbbTahunAktif) || String(new Date().getFullYear()),
+      tahunList: [],
+      objek: [],
+      lastSync: null
+    };
+
+    async function pbbFetchCloud(tahun = '') {
+      const gasUrl = (appData && appData.config && appData.config.gasWebAppUrl) || DEFAULT_GAS_WEB_APP_URL;
+      const th = String(tahun || window.pbbState.tahun || '').trim();
+      const sep = gasUrl.includes('?') ? '&' : '?';
+      const url = `${gasUrl}${sep}action=pbb_get${th ? '&tahun=' + encodeURIComponent(th) : ''}&t=${Date.now()}`;
+
+      const r = await fetch(url, { method: 'GET' });
+      const json = await r.json();
+      if (!json || json.status !== 'success') {
+        throw new Error((json && json.message) || 'Gagal memuat data PBB dari Cloud.');
+      }
+
+      window.pbbState = {
+        tahun: th || (json.tahun && json.tahun !== 'ALL' ? json.tahun : String(new Date().getFullYear())),
+        tahunList: Array.isArray(json.tahun_list) ? json.tahun_list : [],
+        objek: Array.isArray(json.objek) ? json.objek : [],
+        lastSync: new Date().toISOString()
+      };
+      try {
+        localStorage.setItem('SIMDESA_PBB_CACHE_' + (th || 'AKTIF'), JSON.stringify(window.pbbState));
+      } catch (e) {}
+      return window.pbbState;
+    }
+
+    async function pbbFetchRiwayat(nop) {
+      const cleanNop = String(nop || '').replace(/^'/, '').trim();
+      if (!cleanNop) return [];
+      const gasUrl = (appData && appData.config && appData.config.gasWebAppUrl) || DEFAULT_GAS_WEB_APP_URL;
+      const sep = gasUrl.includes('?') ? '&' : '?';
+      const url = `${gasUrl}${sep}action=pbb_get_riwayat&nop=${encodeURIComponent(cleanNop)}&t=${Date.now()}`;
+
+      const r = await fetch(url, { method: 'GET' });
+      const json = await r.json();
+      if (!json || json.status !== 'success') {
+        throw new Error((json && json.message) || 'Gagal memuat riwayat NOP.');
+      }
+      return Array.isArray(json.riwayat) ? json.riwayat : [];
+    }
+
+    function pbbLoadCache(tahun = '') {
+      const th = String(tahun || window.pbbState.tahun || 'AKTIF').trim();
+      try {
+        const raw = localStorage.getItem('SIMDESA_PBB_CACHE_' + th);
+        if (!raw) return false;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          window.pbbState = parsed;
+          return true;
+        }
+      } catch (e) {}
+      return false;
+    }
+
+    async function pbbPostCloud(action, payload = {}) {
+      // Import tahunan berisi ribuan baris — kirim langsung tanpa masuk offlineQueue localStorage
+      const allowOfflineQueue = action !== 'pbb_import_tahunan';
+      const res = await sendToGasBackend({ action, ...payload }, allowOfflineQueue);
+      if (!res || (res.status !== 'success' && res.status !== 'demo_saved')) {
+        throw new Error((res && res.message) || `Gagal menjalankan ${action}.`);
+      }
+      return res;
+    }

@@ -202,6 +202,7 @@
       { id: 'persuratan', label: 'Persuratan Desa', icon: 'fa-file-signature' },
       { id: 'register_arsip', label: 'Register Surat & Arsip', icon: 'fa-book-bookmark' },
       { id: 'permohonan_rtrw', label: 'Permohonan RT/RW', icon: 'fa-envelope-open-text' },
+      { id: 'pbb_desa', label: 'PBB Desa', icon: 'fa-file-invoice-dollar' },
       { id: 'struktur_desa', label: 'Struktur Desa', icon: 'fa-sitemap' },
       { id: 'profil_saya', label: 'Profil Saya', icon: 'fa-id-badge' },
       { id: 'pengaturan', label: 'Pengaturan Desa', icon: 'fa-sliders' }
@@ -407,6 +408,16 @@
         navMode: 'sidebar', // 'sidebar' | 'topbar'
         verifikasiPendudukAktif: false,
         nomorSuratTerakhir: 1,
+        verifikasiPendudukAktif: false,
+        nomorSuratTerakhir: 1,
+        pbbTahunAktif: '2026',
+        pbbJatuhTempo: '2026-09-30',
+        pbbPermissions: {
+          inputObjek: ['admin_lengkap', 'operator_pelayanan'],
+          splitNop: ['admin_lengkap'],
+          laporBayar: ['admin_lengkap', 'operator_pelayanan', 'ketua_rt'],
+          lihatRekap: ['admin_lengkap', 'operator_pelayanan', 'ketua_rt']
+        },
         kertasSurat: {
           ukuran: 'A4', // 'A4' | 'F4' | 'Legal' | 'Letter'
           marginTop: 15,
@@ -644,4 +655,14 @@
       wilayah: getDefaultWilayah(),
       config: getDefaultConfig()
     };
+
+    function canAccessPbb_(actionKey) {
+      const u = currentUser || {};
+      const r = String(u.role || '').toLowerCase().trim();
+      if (r === 'admin_lengkap' || r === 'admin') return true;
+      const cfg = (appData && appData.config && appData.config.pbbPermissions) || getDefaultConfig().pbbPermissions;
+      const allowed = Array.isArray(cfg[actionKey]) ? cfg[actionKey].map(x => String(x).toLowerCase()) : [];
+      return allowed.includes(r);
+    }
+
 
