@@ -248,30 +248,31 @@
           jenis: 'PINDAH MASUK',
           rows: Array.isArray(appData.riwayatMutasiMasuk) ? appData.riwayatMutasiMasuk : [],
           dateKeys: [
-            'TANGGAL_PELAPORAN', 'TANGGAL PELAPORAN', 'TGL_PELAPORAN', 'TGL PELAPORAN',
             'TANGGAL_MASUK', 'TANGGAL MASUK', 'TGL_MASUK', 'TGL MASUK',
+            'TANGGAL_PELAPORAN', 'TANGGAL PELAPORAN', 'TGL_PELAPORAN', 'TGL PELAPORAN',
             'TANGGAL', 'TGL', 'TIMESTAMP', 'CREATED_AT',
-            'tanggal_pelaporan', 'tanggalPelaporan', 'tanggalMasuk', 'tanggal_masuk', 'tanggal', 'createdAt'
+            'tanggalMasuk', 'tanggal_masuk', 'tanggal_pelaporan', 'tanggalPelaporan', 'tanggal', 'createdAt'
           ]
         },
         {
           jenis: 'LAHIR',
           rows: Array.isArray(appData.riwayatMutasiLahir) ? appData.riwayatMutasiLahir : [],
           dateKeys: [
+            'TANGGAL_DILAPORKAN', 'TANGGAL DILAPORKAN', 'TGL_DILAPORKAN', 'TGL DILAPORKAN',
             'TANGGAL_PELAPORAN', 'TANGGAL PELAPORAN', 'TGL_PELAPORAN', 'TGL PELAPORAN',
             'TANGGAL_LAHIR', 'TANGGAL LAHIR', 'TGL_LAHIR', 'TGL LAHIR', 'TGL. LAHIR',
             'TANGGAL', 'TGL', 'TIMESTAMP', 'CREATED_AT',
-            'tanggal_pelaporan', 'tanggalPelaporan', 'tanggalLahir', 'tanggal_lahir', 'tanggal', 'createdAt'
+            'tanggalDilaporkan', 'tanggal_dilaporkan', 'tanggal_pelaporan', 'tanggalPelaporan', 'tanggalLahir', 'tanggal_lahir', 'tanggal', 'createdAt'
           ]
         },
         {
           jenis: 'PINDAH KELUAR',
           rows: Array.isArray(appData.pendudukPindah) ? appData.pendudukPindah : [],
           dateKeys: [
-            'TANGGAL_PELAPORAN', 'TANGGAL PELAPORAN', 'TGL_PELAPORAN', 'TGL PELAPORAN',
             'TANGGAL_PINDAH', 'TANGGAL PINDAH', 'TGL_PINDAH', 'TGL PINDAH', 'TGL PINDAH KELUAR',
+            'TANGGAL_PELAPORAN', 'TANGGAL PELAPORAN', 'TGL_PELAPORAN', 'TGL PELAPORAN',
             'TANGGAL', 'TGL', 'TIMESTAMP', 'CREATED_AT',
-            'tanggal_pelaporan', 'tanggalPelaporan', 'tanggalPindah', 'tanggal_pindah', 'tanggal', 'createdAt'
+            'tanggalPindah', 'tanggal_pindah', 'tanggal_pelaporan', 'tanggalPelaporan', 'tanggal', 'createdAt'
           ]
         },
         {
@@ -335,7 +336,25 @@
       const f = uiState.laporanFilter || {};
       const bulanNorm = f.bulan ? String(f.bulan).trim().padStart(2, '0') : '';
       const tahunNorm = f.tahun ? String(f.tahun).trim() : '';
-      return getMergedMutasiLaporan().filter(m => {
+      return filterByUserScope(getMergedMutasiLaporan()).filter(m => {
+        if (tahunNorm && m.year !== tahunNorm) return false;
+        if (bulanNorm && m.month !== bulanNorm) return false;
+        if (f.dusun && String(m.dusun || '').toUpperCase() !== f.dusun.toUpperCase()) return false;
+        if (f.rtrw && String(m.rtrw || '').toUpperCase() !== f.rtrw.toUpperCase()) return false;
+        return true;
+      });
+    }
+
+    function canUserExportLaporan(user = currentUser) {
+      if (!user) return false;
+      return user.role === 'admin_lengkap' || Boolean(user.canExportLaporan);
+    }
+
+    function getFilteredMutasiLaporan() {
+      const f = uiState.laporanFilter || {};
+      const bulanNorm = f.bulan ? String(f.bulan).trim().padStart(2, '0') : '';
+      const tahunNorm = f.tahun ? String(f.tahun).trim() : '';
+      return filterByUserScope(getMergedMutasiLaporan()).filter(m => {
         if (tahunNorm && m.year !== tahunNorm) return false;
         if (bulanNorm && m.month !== bulanNorm) return false;
         if (f.dusun && String(m.dusun || '').toUpperCase() !== f.dusun.toUpperCase()) return false;
@@ -399,6 +418,10 @@
     }
 
     function cetakLaporanMutasiBulanan() {
+      if (!canUserExportLaporan()) {
+        if (typeof showToast === 'function') showToast('Anda tidak memiliki hak akses untuk mencetak laporan mutasi.', 'error');
+        return;
+      }
       const f = uiState.laporanFilter || {};
       const mutasiList = getFilteredMutasiLaporan();
       const periodeLabel = (f.bulan || f.tahun) ? `Bulan ${f.bulan || 'Semua'} / Tahun ${f.tahun || 'Semua'}` : 'Semua Periode';
@@ -601,18 +624,20 @@
             <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div>
                 <h1 class="text-xl font-extrabold text-slate-900">Laporan Rekapitulasi Data Penduduk (8 Tabel Statistik)</h1>
-                <p class="text-xs text-slate-500">Tabel #1–#7 menampilkan rekap aktif <em>real-time</em> (PENDATAAN 2023). Filter Bulan/Tahun menyaring Tabel #8 (Mutasi Penduduk gabungan tanpa APP_RIWAYAT_MUTASI).</p>
+                <p class="text-xs text-slate-500">Tabel #1–#7 menampilkan rekap aktif <em>real-time</em> (PENDATAAN 2023). Filter Bulan/Tahun menyaring Tabel #8.</p>
               </div>
               <div class="flex flex-wrap gap-2">
                 <button type="button" onclick="loadFromGasBackend(true)" class="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 inline-flex items-center gap-1.5">
                   <i class="fa-solid fa-arrows-rotate"></i> Rekap Ulang (Tarik Cloud)
                 </button>
+                ${canUserExportLaporan() ? `
                 <button type="button" onclick="exportLaporanMutasiExcel()" class="px-4 py-2.5 rounded-xl bg-sky-600 text-white text-xs font-bold hover:bg-sky-700 inline-flex items-center gap-1.5">
                   <i class="fa-solid fa-file-excel"></i> Ekspor Excel
                 </button>
                 <button type="button" onclick="cetakLaporanMutasiBulanan()" class="px-4 py-2.5 rounded-xl border border-slate-300 bg-white text-slate-700 text-xs font-bold hover:bg-slate-50 inline-flex items-center gap-1.5">
                   <i class="fa-solid fa-print"></i> Cetak Mutasi
                 </button>
+                ` : ''}
               </div>
             </div>
 

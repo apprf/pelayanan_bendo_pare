@@ -12,12 +12,13 @@
         currentUser?.role === 'admin_lengkap' ||
         (Array.isArray(currentUser?.allowedMenus) && currentUser.allowedMenus.includes(menuId));
 
+      const canAccessMasterPenduduk = hasMenuAccess('master_penduduk');
       const canAccessStruktur = hasMenuAccess('struktur_desa');
       const canAccessPersuratan = hasMenuAccess('persuratan');
       const canAccessPermohonanRtRw = hasMenuAccess('permohonan_rtrw');
 
       const visibleStatCardsCount =
-        1 +
+        (canAccessMasterPenduduk ? 1 : 0) +
         (canAccessStruktur ? 1 : 0) +
         (canAccessPersuratan ? 1 : 0) +
         (canAccessPermohonanRtRw ? 1 : 0);
@@ -50,23 +51,25 @@
                 Halo, ${escapeHtml(currentUser.nama)}!
               </h1>
               <p class="text-sm text-emerald-100 leading-relaxed">
-                Selamat bertugas di Sistem Informasi Pelayanan Kantor Desa ${escapeHtml(appData.config.namaDesa)}. Seluruh data penduduk terhubung langsung ke Cloud.
+                Selamat bertugas di Sistem Informasi Pelayanan Kantor Desa ${escapeHtml(appData.config.namaDesa)}. Seluruh data terhubung langsung ke Cloud.
               </p>
             </div>
           </div>
 
           <!-- Kartu Statistik Interaktif -->
           <div class="grid grid-cols-1 sm:grid-cols-2 ${statGridColsClass} gap-4">
-            <div onclick="switchTab('master_penduduk')" class="cursor-pointer bg-white rounded-2xl p-5 border border-slate-200 shadow-xs hover:border-emerald-400 hover:shadow-md transition">
-              <div class="flex items-center justify-between mb-3">
-                <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Penduduk Aktif & KK</span>
-                <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg">
-                  <i class="fa-solid fa-users"></i>
+            ${canAccessMasterPenduduk ? `
+              <div onclick="switchTab('master_penduduk')" class="cursor-pointer bg-white rounded-2xl p-5 border border-slate-200 shadow-xs hover:border-emerald-400 hover:shadow-md transition">
+                <div class="flex items-center justify-between mb-3">
+                  <span class="text-xs font-bold uppercase tracking-wider text-slate-500">Penduduk Aktif & KK</span>
+                  <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-lg">
+                    <i class="fa-solid fa-users"></i>
+                  </div>
                 </div>
+                <div class="text-2xl sm:text-3xl font-extrabold text-slate-900">${scopedPenduduk.length.toLocaleString('id-ID')} <span class="text-sm font-semibold text-slate-500">Jiwa</span></div>
+                <div class="mt-1 text-xs font-semibold text-emerald-700">${uniqueKK.size.toLocaleString('id-ID')} Kepala Keluarga (KK) • ${SHEET_DB_ACTIVE}</div>
               </div>
-              <div class="text-2xl sm:text-3xl font-extrabold text-slate-900">${scopedPenduduk.length.toLocaleString('id-ID')} <span class="text-sm font-semibold text-slate-500">Jiwa</span></div>
-              <div class="mt-1 text-xs font-semibold text-emerald-700">${uniqueKK.size.toLocaleString('id-ID')} Kepala Keluarga (KK) • ${SHEET_DB_ACTIVE}</div>
-            </div>
+            ` : ''}
 
             ${canAccessStruktur ? `
               <div onclick="switchTab('struktur_desa')" class="cursor-pointer bg-white rounded-2xl p-5 border border-slate-200 shadow-xs hover:border-sky-400 hover:shadow-md transition">
@@ -277,6 +280,12 @@
 
     async function savePengumumanForm(e, editId) {
       e.preventDefault();
+      if (!canUserManagePengumuman()) {
+        if (typeof showToast === 'function') {
+          showToast('Anda tidak memiliki hak akses mengelola pengumuman desa.', 'error');
+        }
+        return;
+      }
       const judul = document.getElementById('infoJudul').value.trim();
       const kategori = document.getElementById('infoKategori').value;
       const tanggal = document.getElementById('infoTanggal').value;
@@ -325,11 +334,41 @@
       }
     }
 
-    async function deletePengumuman(id) {
+    function deletePengumuman(id) {
       if (!canUserManagePengumuman()) return;
-      appData.config.pengumumanDesa = (appData.config.pengumumanDesa || []).filter(p => p.id !== id);
-      renderApp();
-      await syncAppStateTabs({ APP_CONFIG: appData.config });
-      showToast('Informasi desa dihapus.', 'success');
+      const target = (appData.config.pengumumanDesa || []).find(p => p.id === id);
+      const judul = target ? target.judul : 'pengumuman ini';
+      window.__onConfirmHapusPengumuman = async () => {
+        appData.config.pengumumanDesa = (appData.config.pengumumanDesa || []).filter(p => p.id !== id);
+        if (typeof saveLocalCache === 'function') saveLocalCache();
+        renderApp();
+        await syncAppStateTabs({ APP_CONFIG: appData.config });
+        showToast('Informasi desa dihapus.', 'success');
+      };
+
+      const html = `
+        <div class="p-5 space-y-4">
+          <div class="flex items-start gap-3">
+            <div class="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+              <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <div>
+              <h3 class="text-sm font-extrabold text-slate-900">Konfirmasi Hapus Pengumuman</h3>
+              <p class="text-xs text-slate-600 mt-1">Yakin ingin menghapus informasi <strong>${escapeHtml(judul)}</strong>? Tindakan ini tidak dapat dibatalkan.</p>
+            </div>
+          </div>
+          <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <button type="button" onclick="closeGlobalModal()"
+              class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-50">
+              Batal
+            </button>
+            <button type="button" onclick="closeGlobalModal(); if(typeof window.__onConfirmHapusPengumuman==='function'){ window.__onConfirmHapusPengumuman(); window.__onConfirmHapusPengumuman=null; }"
+              class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">
+              Ya, Hapus
+            </button>
+          </div>
+        </div>
+      `;
+      openGlobalModal(html);
     }
 

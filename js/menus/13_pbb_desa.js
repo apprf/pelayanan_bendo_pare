@@ -83,8 +83,35 @@
 
   function isPenarikOnly_() {
     if (typeof currentUser === 'undefined' || !currentUser) return false;
-    const scope = String(currentUser.pbbScope || '').trim().toUpperCase();
-    return scope === 'PENARIK_ONLY';
+    const scope = String(currentUser.pbbScope || '').trim().toLowerCase();
+    return scope === 'penarik' || scope === 'penarik_only';
+  }
+
+  function getPbbPermForUser_() {
+    if (typeof currentUser === 'undefined' || !currentUser) return {};
+    if (String(currentUser.role || '').toLowerCase() === 'admin_lengkap') {
+      return { inputEdit: true, splitNop: true, bayar: true, lihatRekap: true };
+    }
+    let raw = currentUser.pbbPermissions;
+    if (typeof raw === 'string') {
+      try {
+        raw = JSON.parse(raw);
+      } catch (e) {
+        raw = {};
+      }
+    }
+    return (raw && typeof raw === 'object') ? raw : {};
+  }
+
+  function canAccessPbb_(key) {
+    const perms = getPbbPermForUser_();
+    // Samakan nama kunci lama (jika masih ada pemanggilan 'laporBayar') ke nama baru di Sheet ('bayar')
+    const mapKey = {
+      inputObjek: 'inputEdit',
+      laporBayar: 'bayar'
+    };
+    const finalKey = mapKey[key] || key;
+    return Boolean(perms[finalKey]);
   }
 
   function ensurePbbState_() {
@@ -155,7 +182,10 @@
 
   function renderPbbStats_() {
     const st = ensurePbbState_();
-    const scoped = getScopedObjek_();
+    // Gunakan hasil filter aktif (Penarik/Blok/Status/Cari) jika sedang di Sub Menu 1 (Objek Pajak)
+    const scoped = (pbbUi.subTab === 'objek' && typeof getFilteredObjek_ === 'function')
+      ? getFilteredObjek_()
+      : getScopedObjek_();
     const objekAktif = scoped.filter(o => String(o.STATUS_OBJEK || 'AKTIF').toUpperCase() === 'AKTIF');
 
     let totalTagihan = 0;
@@ -1083,6 +1113,14 @@
   };
 
   function renderSplitTab_() {
+    const canSplit = canAccessPbb_('splitNop');
+    if (!canSplit) {
+      return `
+        <div class="bg-amber-50 border border-amber-200 text-amber-800 rounded-2xl p-5 text-xs font-semibold">
+          <i class="fa-solid fa-lock mr-1"></i> Akun Anda tidak memiliki izin untuk mengakses menu Mutasi OP (Pecah/Tambah/Hapus NOP).
+        </div>
+      `;
+    }
     const st = ensurePbbState_();
     const scoped = getScopedObjek_();
     const penarikSet = new Set();
@@ -1593,6 +1631,7 @@
     } else {
       pbbUi.search = val;
     }
+    pbbUi.page = 1;
     if (typeof renderApp === 'function') renderApp();
     // Kembalikan fokus & kursor ke akhir input setelah render ulang
     setTimeout(() => {
@@ -1857,11 +1896,11 @@
   };
 
   function renderBayarTab_() {
-    const canBayar = typeof canAccessPbb_ === 'function' ? canAccessPbb_('laporBayar') : true;
+    const canBayar = canAccessPbb_('bayar');
     if (!canBayar) {
       return `
         <div class="bg-amber-50 border border-amber-200 text-amber-800 rounded-2xl p-5 text-xs font-semibold">
-          <i class="fa-solid fa-lock mr-1"></i> Peran Anda tidak memiliki izin untuk menginput pembayaran PBB.
+          <i class="fa-solid fa-lock mr-1"></i> Akun Anda tidak memiliki izin untuk menginput pembayaran PBB.
         </div>
       `;
     }
@@ -2508,9 +2547,9 @@
   };
 
   function renderRekapTab_() {
-    const canRekap = typeof canAccessPbb_ === 'function' ? canAccessPbb_('lihatRekap') : true;
+    const canRekap = canAccessPbb_('lihatRekap');
     if (!canRekap) {
-      return '<div class="bg-amber-50 border border-amber-200 text-amber-800 rounded-2xl p-5 text-xs font-semibold"><i class="fa-solid fa-lock mr-1"></i> Peran Anda tidak memiliki izin melihat rekap PBB.</div>';
+      return '<div class="bg-amber-50 border border-amber-200 text-amber-800 rounded-2xl p-5 text-xs font-semibold"><i class="fa-solid fa-lock mr-1"></i> Akun Anda tidak memiliki izin melihat rekap & cetak PBB.</div>';
     }
 
     const ui = getRekapUi_();

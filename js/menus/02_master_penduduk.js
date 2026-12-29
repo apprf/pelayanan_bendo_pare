@@ -1,6 +1,22 @@
     /*************************************************************************
      * 10. MODUL KEPENDUDUKAN: MASTER DATA PENDUDUK (55 KOLOM + FOTO + PISAH KK)
      *************************************************************************/
+
+    function canUserExportImportPenduduk() {
+      if (!currentUser) return false;
+      return currentUser.role === 'admin_lengkap' || Boolean(currentUser.canExportImportPenduduk);
+    }
+
+    function canUserEditPendudukMaster() {
+      if (!currentUser) return false;
+      return currentUser.role === 'admin_lengkap' || Boolean(currentUser.canEditPendudukMaster);
+    }
+
+    function canUserPisahKkMaster() {
+      if (!currentUser) return false;
+      return currentUser.role === 'admin_lengkap' || Boolean(currentUser.canPisahKkMaster);
+    }
+
     function getFilteredMasterPenduduk() {
       let source = [];
       if (uiState.masterSubTab === 'aktif') source = appData.pendudukAktif;
@@ -59,7 +75,8 @@
       if (uiState.masterPage > totalPages) uiState.masterPage = totalPages;
       const start = (uiState.masterPage - 1) * perPage;
       const pageItems = filtered.slice(start, start + perPage);
-      const bolehEdit55 = canUserAksesInput55Kolom();
+      const bolehEditMaster = canUserEditPendudukMaster();
+      const bolehPisahKkMaster = canUserPisahKkMaster();
 
       const tbody = document.getElementById('masterPendudukTbody');
       const mobileCards = document.getElementById('masterPendudukMobileCards');
@@ -79,55 +96,59 @@
           const jkLabel = jkNorm === 'LAKI-LAKI' ? 'L' : (jkNorm === 'PEREMPUAN' ? 'P' : '-');
           return `
             <tr class="hover:bg-slate-50 border-b border-slate-100 transition">
-              <td class="px-3 py-3 text-xs font-mono text-slate-500">${escapeHtml(r['No Urut'] || '-')}<div class="text-[10px] text-emerald-700 font-bold">${escapeHtml(r['NO'])}</div></td>
-              <td class="px-3 py-3">
-                <div class="flex items-center gap-2.5">
-                  <img src="${escapeHtml(fotoUrl)}" alt="Foto" class="w-9 h-9 rounded-xl object-cover bg-slate-200 shrink-0 border border-slate-200" onerror="this.src='https://placehold.co/100x100/e2e8f0/475569?text=FOTO'" />
+              <td class="px-1 py-2 w-[66px] text-[11px] font-mono text-slate-500 whitespace-nowrap">${escapeHtml(r['No Urut'] || '-')}<div class="text-[10px] text-emerald-700 font-bold">${escapeHtml(r['NO'])}</div></td>
+              <td class="px-1 py-2 min-w-[160px]">
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <img src="${escapeHtml(fotoUrl)}" alt="Foto" class="w-8 h-8 rounded-lg object-cover bg-slate-200 shrink-0 border border-slate-200" onerror="this.src='https://placehold.co/100x100/e2e8f0/475569?text=FOTO'" />
                   <div class="min-w-0">
-                    <div class="text-xs sm:text-sm font-bold text-slate-900 truncate">${escapeHtml(r['NAMA'])}</div>
-                    <div class="text-[11px] font-mono text-slate-500">NIK: ${escapeHtml(r['NIK'])}</div>
+                    <div class="text-[11px] font-bold text-slate-900 truncate" title="${escapeHtml(r['NAMA'])}">${escapeHtml(r['NAMA'])}</div>
+                    <div class="text-[10px] font-mono text-slate-500 truncate">${escapeHtml(r['NIK'])}</div>
                   </div>
                 </div>
               </td>
-              <td class="px-3 py-3 text-xs font-mono text-slate-700">${escapeHtml(r['KK'])}<div class="text-[10px] font-sans font-semibold text-slate-500">${escapeHtml(r['SHDK'])}</div></td>
-              <td class="px-3 py-3 text-xs text-slate-700"><span class="font-bold ${jkLabel === 'L' ? 'text-sky-700' : 'text-rose-700'}">${jkLabel}</span> • ${umur} Thn<div class="text-[11px] text-slate-400">${escapeHtml(r['TEMPAT LAHIR'])}, ${escapeHtml(r['TANGGAL LAHIR'])}</div></td>
-              <td class="px-3 py-3 text-xs font-semibold text-slate-700">${escapeHtml(r['DUSUN'])}<div class="text-[11px] text-slate-500">RT/RW ${escapeHtml(r['RT/RW'])}</div></td>
-              <td class="px-3 py-3 text-xs text-slate-600">${escapeHtml(r['PEKERJAAN'])}</td>
-              <td class="px-3 py-3">
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${uiState.masterSubTab === 'aktif' ? 'bg-emerald-100 text-emerald-800' : (uiState.masterSubTab === 'pindah' ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-700')}">
+              <td class="px-1 py-2 w-[116px] text-[11px] font-mono text-slate-700 whitespace-nowrap">${escapeHtml(r['KK'])}<div class="text-[10px] font-sans font-semibold text-slate-500 truncate max-w-[100px]">${escapeHtml(r['SHDK'])}</div></td>
+              <td class="px-1 py-2 w-[114px] text-[11px] text-slate-700 whitespace-nowrap"><span class="font-bold ${jkLabel === 'L' ? 'text-sky-700' : 'text-rose-700'}">${jkLabel}</span> • ${umur} Thn<div class="text-[10px] text-slate-400 truncate max-w-[100px]">${escapeHtml(r['TEMPAT LAHIR'])}, ${escapeHtml(r['TANGGAL LAHIR'])}</div></td>
+              <td class="px-1 py-2 text-[11px] font-semibold text-slate-700 whitespace-nowrap">${escapeHtml(r['DUSUN'])}<div class="text-[10px] text-slate-500">RT/RW ${escapeHtml(r['RT/RW'])}</div></td>
+              <td class="px-1 py-2 text-[11px] text-slate-600 max-w-[95px] truncate" title="${escapeHtml(r['PEKERJAAN'])}">${escapeHtml(r['PEKERJAAN'])}</td>
+              <td class="px-1 py-2 w-[136px] whitespace-nowrap">
+                <span title="${escapeHtml(r['STATUS KEPENDUDUKAN'] || uiState.masterSubTab.toUpperCase())}"
+                  class="inline-block max-w-[132px] truncate align-middle px-2 py-0.5 rounded-full text-[10px] font-bold ${uiState.masterSubTab === 'aktif' ? 'bg-emerald-100 text-emerald-800' : (uiState.masterSubTab === 'pindah' ? 'bg-amber-100 text-amber-800' : 'bg-slate-200 text-slate-700')}">
                   ${escapeHtml(r['STATUS KEPENDUDUKAN'] || uiState.masterSubTab.toUpperCase())}
                 </span>
               </td>
-              <td class="px-3 py-3 text-right">
-                <div class="inline-flex items-center gap-1 flex-wrap justify-end">
+              <td class="px-1 py-2 text-left w-[124px]">
+                <div class="grid grid-cols-2 gap-1 w-[120px]">
                   <button type="button" onclick="openDetailPendudukModal('${escapeHtml(r['NIK'])}', '${uiState.masterSubTab}')" title="Detail 55 Kolom & Galeri Foto"
-                    class="px-2.5 py-1.5 rounded-lg bg-sky-50 text-sky-700 hover:bg-sky-600 hover:text-white text-xs font-bold transition">
+                    class="px-1 py-1 rounded-lg bg-sky-50 text-sky-700 hover:bg-sky-600 hover:text-white text-[10px] font-bold transition whitespace-nowrap">
                     <i class="fa-solid fa-eye"></i> Detail
                   </button>
                   <button type="button" onclick="cetakKartuKeluarga('${escapeHtml(r['KK'])}', '${uiState.masterSubTab}')" title="Lihat & Cetak Salinan Kartu Keluarga"
-                    class="px-2.5 py-1.5 rounded-lg bg-violet-50 text-violet-700 hover:bg-violet-600 hover:text-white text-xs font-bold transition">
+                    class="px-1 py-1 rounded-lg bg-violet-50 text-violet-700 hover:bg-violet-600 hover:text-white text-[10px] font-bold transition whitespace-nowrap">
                     <i class="fa-solid fa-print"></i> KK
                   </button>
                   ${uiState.masterSubTab === 'aktif' ? `
-                    ${bolehEdit55 ? `
+                    ${bolehEditMaster ? `
                      <button type="button" onclick="editPendudukByNik('${escapeHtml(r['NIK'])}')"
-                       class="px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 text-xs font-bold hover:bg-amber-600 hover:text-white transition">
-                      <i class="fa-solid fa-pen-to-square mr-1"></i> Edit
-                     </button>
-                     <button type="button" onclick="openPisahKKModal('${escapeHtml(r['NIK'])}')" title="Pisah KK (Pecah Keluarga)"
-                       class="px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white text-xs font-bold transition">
-                       <i class="fa-solid fa-code-branch"></i> Pisah KK
+                       class="px-1 py-1 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold hover:bg-amber-600 hover:text-white transition whitespace-nowrap">
+                      <i class="fa-solid fa-pen-to-square"></i> Edit
                      </button>
                     ` : `
-                      <button type="button" disabled title="Tidak memiliki hak akses Input/Update Penduduk"
-                        class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-400 border border-slate-200 text-xs font-bold cursor-not-allowed opacity-60">
-                        <i class="fa-solid fa-lock mr-1"></i> Edit
+                      <button type="button" disabled title="Tidak memiliki hak akses Edit di Master Penduduk"
+                        class="px-1 py-1 rounded-lg bg-slate-100 text-slate-400 border border-slate-200 text-[10px] font-bold cursor-not-allowed opacity-60 whitespace-nowrap">
+                        <i class="fa-solid fa-lock"></i> Edit
                      </button>
-                      <button type="button" disabled title="Tidak memiliki hak akses Input/Update Penduduk"
-                        class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-400 border border-slate-200 text-xs font-bold cursor-not-allowed opacity-60">
-                        <i class="fa-solid fa-lock mr-1"></i> Pisah KK
+                    `}
+                    ${bolehPisahKkMaster ? `
+                     <button type="button" onclick="openPisahKKModal('${escapeHtml(r['NIK'])}')" title="Pisah KK (Pecah Keluarga)"
+                       class="px-1 py-1 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white text-[10px] font-bold transition whitespace-nowrap">
+                       <i class="fa-solid fa-code-branch"></i> Pisah
                      </button>
-                     `}
+                    ` : `
+                      <button type="button" disabled title="Tidak memiliki hak akses Pisah KK"
+                        class="px-1 py-1 rounded-lg bg-slate-100 text-slate-400 border border-slate-200 text-[10px] font-bold cursor-not-allowed opacity-60 whitespace-nowrap">
+                        <i class="fa-solid fa-lock"></i> Pisah
+                     </button>
+                    `}
                   ` : ''}
                 </div>
               </td>
@@ -181,7 +202,7 @@
                   </div>
                   <div class="min-w-0">
                     <div class="text-[10px] font-bold uppercase text-slate-400">JK & Usia</div>
-                    <div class="font-semibold ${jkNorm === 'LAKI-LAKI' ? 'text-sky-700' : 'text-rose-700'}">${jkLabel} • ${umur} Thn</div>
+                    <div class="font-semibold ${jkNorm === 'LAKI-LAKI' ? 'text-sky-700' : 'text-rose-700'}">${jkLabel} â€¢ ${umur} Thn</div>
                     <div class="text-[10px] text-slate-500 truncate">${escapeHtml(r['TEMPAT LAHIR'] || '-')}, ${escapeHtml(r['TANGGAL LAHIR'] || '-')}</div>
                   </div>
                   <div class="min-w-0">
@@ -201,25 +222,28 @@
                     <i class="fa-solid fa-print"></i> Salinan KK
                   </button>
                   ${uiState.masterSubTab === 'aktif' ? `
-                    ${bolehEdit55 ? `
+                    ${bolehEditMaster ? `
                      <button type="button" onclick="editPendudukByNik('${escapeHtml(r['NIK'])}')"
-                       class="px-2.5 py-1.5 rounded-lg bg-amber-50 text-amber-700 border border-amber-200 text-xs font-bold hover:bg-amber-600 hover:text-white transition">
-                      <i class="fa-solid fa-pen-to-square mr-1"></i> Edit
+                       class="py-2.5 px-3 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 text-xs font-bold hover:bg-amber-600 hover:text-white transition flex items-center justify-center gap-1.5">
+                      <i class="fa-solid fa-pen-to-square"></i> Edit
                      </button>
+                    ` : `
+                      <button type="button" disabled title="Tidak memiliki hak akses Edit di Master Penduduk"
+                        class="py-2.5 px-3 rounded-xl bg-slate-100 text-slate-400 border border-slate-200 text-xs font-bold cursor-not-allowed opacity-60 flex items-center justify-center gap-1.5">
+                        <i class="fa-solid fa-lock"></i> Edit
+                     </button>
+                    `}
+                    ${bolehPisahKkMaster ? `
                      <button type="button" onclick="openPisahKKModal('${escapeHtml(r['NIK'])}')"
                        class="py-2.5 px-3 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-600 hover:text-white text-xs font-bold transition flex items-center justify-center gap-1.5">
                        <i class="fa-solid fa-code-branch"></i> Pisah KK
                      </button>
                     ` : `
-                      <button type="button" disabled title="Tidak memiliki hak akses Input/Update Penduduk"
-                        class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-400 border border-slate-200 text-xs font-bold cursor-not-allowed opacity-60">
-                        <i class="fa-solid fa-lock mr-1"></i> Edit
-                     </button>
-                      <button type="button" disabled title="Tidak memiliki hak akses Input/Update Penduduk"
+                      <button type="button" disabled title="Tidak memiliki hak akses Pisah KK"
                         class="py-2.5 px-3 rounded-xl bg-slate-100 text-slate-400 border border-slate-200 text-xs font-bold cursor-not-allowed opacity-60 flex items-center justify-center gap-1.5">
                         <i class="fa-solid fa-lock"></i> Pisah KK
                      </button>
-                     `}
+                    `}
                   ` : ''}
                 </div>
               </div>
@@ -260,16 +284,7 @@
     }
 
     function renderMasterPendudukView() {
-      const bisaImportExportPenduduk = (typeof canUserVerifyPenduduk === 'function')
-        ? Boolean(canUserVerifyPenduduk())
-        : Boolean(
-            currentUser &&
-            (
-              currentUser.role === 'admin_lengkap' ||
-              currentUser.canVerifyPenduduk === true ||
-              String(currentUser.canVerifyPenduduk).toLowerCase() === 'true'
-            )
-          );
+      const bisaImportExportPenduduk = canUserExportImportPenduduk();
       const wilayahList = Array.isArray(appData?.wilayah) ? appData.wilayah : [];
 
       const scopeType = String(currentUser?.scopeType || 'ALL').toUpperCase();
@@ -432,7 +447,7 @@
                     <th onclick="toggleMasterSort('DUSUN')" class="px-3 py-3 cursor-pointer hover:text-emerald-700">Wilayah <i class="fa-solid fa-sort ml-1"></i></th>
                     <th class="px-3 py-3">Pekerjaan</th>
                     <th class="px-3 py-3">Status</th>
-                    <th class="px-3 py-3 text-right">Aksi</th>
+                    <th class="px-3 py-3 text-left">Aksi</th>
                   </tr>
                 </thead>
                 <tbody id="masterPendudukTbody"></tbody>
@@ -768,6 +783,10 @@
     }
 
     function openPisahKKModal(nik) {
+      if (!canUserPisahKkMaster()) {
+        if (typeof showToast === 'function') showToast('Anda tidak memiliki hak akses untuk memproses Pisah KK.', 'error');
+        return;
+      }
       const r = appData.pendudukAktif.find(item => String(item['NIK']) === String(nik));
       if (!r) return;
       const html = `
@@ -800,6 +819,10 @@
 
     async function submitPisahKK(e, nik) {
       e.preventDefault();
+      if (!canUserPisahKkMaster()) {
+        if (typeof showToast === 'function') showToast('Anda tidak memiliki hak akses untuk memproses Pisah KK.', 'error');
+        return;
+      }
       const newKk = document.getElementById('pisahKkBaru').value.trim();
       const newAlamat = document.getElementById('pisahKkAlamat').value.trim();
       const idx = appData.pendudukAktif.findIndex(item => String(item['NIK']) === String(nik));
@@ -810,10 +833,21 @@
       appData.pendudukAktif[idx]['CATATAN'] = newAlamat;
       appData.pendudukAktif[idx]['TANGGAL PENDATAAN'] = new Date().toISOString().slice(0, 10);
 
+      // Optimistic UI Update: langsung simpan cache & tampilkan di layar
+      if (typeof saveLocalCache === 'function') saveLocalCache();
       closeGlobalModal();
       renderApp();
-      await fullSyncPendudukKeGas();
-      showToast(`Pisah KK berhasil! No. KK baru ${newKk} telah disinkronkan ke ${SHEET_DB_ACTIVE}.`, 'success');
+      showToast(`Pisah KK ${newKk} diterapkan! Menyinkronkan ke ${SHEET_DB_ACTIVE}...`, 'info');
+
+      // Background atomic sync (hanya kirim 1 baris yang berubah)
+      const rowUpdated = appData.pendudukAktif[idx];
+      if (typeof upsertPendudukAtomicKeGas === 'function') {
+        upsertPendudukAtomicKeGas([rowUpdated]).then(() => {
+          showToast(`Pisah KK berhasil! No. KK baru ${newKk} telah tersinkron ke ${SHEET_DB_ACTIVE}.`, 'success');
+        }).catch(() => {});
+      } else {
+        fullSyncPendudukKeGas(true);
+      }
     }
 
     function getShdkRank(shdk) {
@@ -968,16 +1002,12 @@
     }
    
     function exportPendudukCsv() {
-      const bolehImportExport = (typeof canUserVerifyPenduduk === 'function')
-          ? Boolean(canUserVerifyPenduduk())
-          : Boolean(currentUser && (currentUser.role === 'admin_lengkap' || currentUser.canVerifyPenduduk === true));
-
-        if (!bolehImportExport) {
-          if (typeof showToast === 'function') {
-            showToast('Anda tidak memiliki hak akses untuk export data penduduk.', 'error');
-          }
-          return;
+      if (!canUserExportImportPenduduk()) {
+        if (typeof showToast === 'function') {
+          showToast('Anda tidak memiliki hak akses untuk export data penduduk.', 'error');
         }
+        return;
+      }
       const rows = getFilteredMasterPenduduk();
       const sep = ';';
       const header = KOLOM_55_PENDUDUK.join(sep);
@@ -1005,11 +1035,7 @@
     }
 
     function importPendudukCsv(event) {
-      const bolehImportExport = (typeof canUserVerifyPenduduk === 'function')
-        ? Boolean(canUserVerifyPenduduk())
-        : Boolean(currentUser && (currentUser.role === 'admin_lengkap' || currentUser.canVerifyPenduduk === true));
-
-      if (!bolehImportExport) {
+      if (!canUserExportImportPenduduk()) {
         if (typeof showToast === 'function') {
           showToast('Anda tidak memiliki hak akses untuk import data penduduk.', 'error');
         }

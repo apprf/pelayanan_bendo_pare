@@ -135,12 +135,38 @@ function onRegModePenomoranChange(mode) {
     onRegKodeOrDateChange();
 }
 
+function parseAllowedRegisters_(val) {
+    if (Array.isArray(val)) return val;
+    if (typeof val === "string" && val.trim()) {
+        try {
+            const parsed = JSON.parse(val);
+            return Array.isArray(parsed) ? parsed : [];
+        } catch (e) {
+            return val.split(",").map(s => s.trim()).filter(Boolean);
+        }
+    }
+    return [];
+}
+
 function getAllowedRegisterTabs() {
     if (!currentUser || currentUser.role === "admin_lengkap") return REGISTER_TABS;
-    const allowed = Array.isArray(currentUser.allowedRegisters)
-        ? currentUser.allowedRegisters
-        : REGISTER_TABS.map((t) => t.id);
+    const allowed = parseAllowedRegisters_(currentUser.allowedRegisters);
     return REGISTER_TABS.filter((t) => allowed.includes(t.id));
+}
+
+function canDeleteRegisterItem() {
+    if (!currentUser) return false;
+    return currentUser.role === "admin_lengkap" || Boolean(currentUser.canDeleteRegister);
+}
+
+function canExportRegisterItem() {
+    if (!currentUser) return false;
+    return currentUser.role === "admin_lengkap" || Boolean(currentUser.canExportRegister);
+}
+
+function canEditKodeDesaItem() {
+    if (!currentUser) return false;
+    return currentUser.role === "admin_lengkap" || Boolean(currentUser.canEditKodeDesa);
 }
 
 function formatRegKodeDesa() {
@@ -153,6 +179,10 @@ function getRomanMonth(month1Based) {
 }
 
 function ubahKodeSuratDesa() {
+    if (!canEditKodeDesaItem()) {
+      if (typeof showToast === "function") showToast("Anda tidak memiliki hak akses untuk mengubah kode surat desa.", "error");
+      return;
+    }
     const current = formatRegKodeDesa();
     const baru = window.prompt("Masukkan Kode Desa untuk penomoran surat (sesuai spreadsheet):", current);
     if (!baru || !baru.trim()) return;
@@ -465,11 +495,15 @@ function renderRegisterArsipView() {
             <p class="text-[11px] text-slate-500">Nomor urut otomatis melanjutkan nomor terakhir. Gunakan <strong>+ Sub Nomor</strong> untuk sisipan (misal 924.1, 924.2).</p>
           </div>
           <div class="flex items-center gap-2 flex-wrap">
-            ${currentTabObj.hasNumbering ? `
+            ${(currentTabObj.hasNumbering && canEditKodeDesaItem()) ? `
               <button type="button" onclick="ubahKodeSuratDesa()" title="Klik untuk mengubah kode surat desa" class="px-3 py-1.5 rounded-xl bg-violet-50 hover:bg-violet-100 text-violet-700 border border-violet-200 text-xs font-bold transition">
                 <i class="fa-solid fa-building-columns mr-1"></i> Kode Desa: <span class="font-mono">${escapeHtml(kodeDesa)}</span> <i class="fa-solid fa-pen ml-1 text-[10px]"></i>
               </button>
-            ` : ""}
+            ` : (currentTabObj.hasNumbering ? `
+              <span class="px-3 py-1.5 rounded-xl bg-slate-50 text-slate-600 border border-slate-200 text-xs font-bold">
+                <i class="fa-solid fa-building-columns mr-1"></i> Kode Desa: <span class="font-mono">${escapeHtml(kodeDesa)}</span>
+              </span>
+            ` : "")}
             <button type="button" onclick="resetRegisterForm()" class="px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50">
               <i class="fa-solid fa-rotate-left mr-1"></i> Reset Form
             </button>
@@ -748,6 +782,7 @@ function renderRegisterArsipView() {
                 class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition shadow-sm">
                 <i class="fa-solid fa-rotate mr-1"></i> Tarik dari Sheet
             </button>
+            ${canExportRegisterItem() ? `
             <button type="button" onclick="exportRegisterToExcel(activeRegisterTab)"
                 class="px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold transition shadow-sm">
                 <i class="fa-solid fa-file-excel mr-1"></i> Excel
@@ -756,6 +791,7 @@ function renderRegisterArsipView() {
                 class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold transition shadow-sm">
                 <i class="fa-solid fa-print mr-1"></i> Cetak
             </button>
+            ` : ''}
             ${canDeleteRegisterItem() ? `
             <button type="button" onclick="deleteRegisterByRange(activeRegisterTab)"
               class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition shadow-sm">
@@ -1243,11 +1279,6 @@ async function deleteRegisterItem(id) {
   showToast('Data register dihapus di lokal (gagal sinkron hapus ke Sheet).', 'warning');
 }
 
-function canDeleteRegisterItem() {
-  if (!currentUser) return false;
-  return currentUser.role === 'admin_lengkap' || Boolean(currentUser.canVerifyPenduduk);
-}
-
 function getWarisFormatModel() {
     ensureRegisterState();
     return appData?.config?.warisFormatModel || "wrs_romawi";
@@ -1320,6 +1351,10 @@ function formatRegDateDmy(val) {
 
 // Cetak tabel riwayat dengan halaman HTML lengkap (tidak kosong)
 function printRegisterTable(jenis) {
+  if (!canExportRegisterItem()) {
+    if (typeof showToast === 'function') showToast('Anda tidak memiliki hak akses untuk mencetak register.', 'error');
+    return;
+  }
   const fromVal = document.getElementById('regExportFrom')?.value || '';
   const toVal = document.getElementById('regExportTo')?.value || '';
   const fromDate = parseRegDateToObj(fromVal);
@@ -1531,6 +1566,10 @@ function printRegisterTable(jenis) {
 
 // Export langsung ke format tabel Excel (.xls) dengan filter rentang tanggal & kolom lampiran berupa hyperlink
 function exportRegisterToExcel(jenis) {
+  if (!canExportRegisterItem()) {
+    if (typeof showToast === 'function') showToast('Anda tidak memiliki hak akses untuk export Excel register.', 'error');
+    return;
+  }
   const fromVal = document.getElementById('regExportFrom')?.value || '';
   const toVal = document.getElementById('regExportTo')?.value || '';
   const fromDate = parseRegDateToObj(fromVal);

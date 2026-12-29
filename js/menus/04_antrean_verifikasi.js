@@ -265,6 +265,10 @@
     }
 
     function openKembalikanVerifikasiModal(id) {
+      if (!canUserVerifyPenduduk()) {
+        if (typeof showToast === 'function') showToast('Anda tidak memiliki hak akses untuk memverifikasi data penduduk.', 'error');
+        return;
+      }
       const item = (appData.antreanVerifikasiPenduduk || []).find(v => v.id === id);
       if (!item) return;
       const html = `
@@ -294,6 +298,10 @@
 
     async function submitKembalikanVerifikasi(e, id) {
       e.preventDefault();
+      if (!canUserVerifyPenduduk()) {
+        if (typeof showToast === 'function') showToast('Anda tidak memiliki hak akses untuk memverifikasi data penduduk.', 'error');
+        return;
+      }
       const catatan = (document.getElementById('catatanRevisiInput')?.value || '').trim();
       if (!catatan) return;
       const idx = (appData.antreanVerifikasiPenduduk || []).findIndex(v => v.id === id);
@@ -366,6 +374,10 @@
     }
 
     async function approveVerifikasiPenduduk(id) {
+      if (!canUserVerifyPenduduk()) {
+        if (typeof showToast === 'function') showToast('Anda tidak memiliki hak akses untuk menyetujui verifikasi data penduduk.', 'error');
+        return;
+      }
       const idx = appData.antreanVerifikasiPenduduk.findIndex(v => v.id === id);
       if (idx === -1) return;
       const item = appData.antreanVerifikasiPenduduk[idx];
@@ -384,6 +396,10 @@
     }
 
     async function rejectVerifikasiPenduduk(id) {
+      if (!canUserVerifyPenduduk()) {
+        if (typeof showToast === 'function') showToast('Anda tidak memiliki hak akses untuk menolak verifikasi data penduduk.', 'error');
+        return;
+      }
       appData.antreanVerifikasiPenduduk = appData.antreanVerifikasiPenduduk.filter(v => v.id !== id);
       renderApp();
       await syncAppStateTabs({ APP_VERIFIKASI_PENDUDUK: appData.antreanVerifikasiPenduduk });

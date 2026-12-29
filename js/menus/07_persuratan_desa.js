@@ -1470,6 +1470,44 @@
       }));
     }
 
+    function canUserDeletePersuratan() {
+      if (!currentUser) return false;
+      return currentUser.role === 'admin_lengkap' || Boolean(currentUser.canDeletePersuratan);
+    }
+
+    function canUserExportPersuratan() {
+      if (!currentUser) return false;
+      return currentUser.role === 'admin_lengkap' || Boolean(currentUser.canExportPersuratan);
+    }
+
+    function konfirmasiHapusPersuratanModal(pesan, onConfirm) {
+      window.__onConfirmHapusPersuratan = onConfirm;
+      const html = `
+        <div class="p-5 space-y-4">
+          <div class="flex items-start gap-3">
+            <div class="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+              <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <div>
+              <h3 class="text-sm font-extrabold text-slate-900">Konfirmasi Hapus Arsip Surat</h3>
+              <p class="text-xs text-slate-600 mt-1">${escapeHtml(pesan)}</p>
+            </div>
+          </div>
+          <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <button type="button" onclick="closeGlobalModal()"
+              class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-50">
+              Batal
+            </button>
+            <button type="button" onclick="closeGlobalModal(); if(typeof window.__onConfirmHapusPersuratan==='function'){ window.__onConfirmHapusPersuratan(); window.__onConfirmHapusPersuratan=null; }"
+              class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">
+              Ya, Hapus
+            </button>
+          </div>
+        </div>
+      `;
+      openGlobalModal(html);
+    }
+
     function renderArsipSuratSubTab() {
       const q = (uiState.arsipSearch || '').toLowerCase().trim();
       const fromTs = parseDateToTsArsip(uiState.arsipDateFrom);
@@ -1517,18 +1555,22 @@
                   class="px-3 py-2 rounded-xl bg-sky-50 text-sky-700 border border-sky-200 text-xs font-bold hover:bg-sky-600 hover:text-white transition">
                   <i class="fa-solid fa-rotate mr-1"></i> Tarik dari Sheet
                 </button>
-                <button type="button" onclick="exportArsipSuratCsv()"
-                  class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition">
-                  <i class="fa-solid fa-file-excel mr-1"></i> Excel
-                </button>
-                <button type="button" onclick="cetakTabelArsipPersuratan()"
-                  class="px-3 py-2 rounded-xl bg-slate-800 text-white text-xs font-bold hover:bg-slate-900 transition">
-                  <i class="fa-solid fa-print mr-1"></i> Cetak
-                </button>
-                <button type="button" onclick="hapusRentangArsipPersuratan()"
-                  class="px-3 py-2 rounded-xl bg-rose-50 text-rose-600 border border-rose-200 text-xs font-bold hover:bg-rose-600 hover:text-white transition">
-                  <i class="fa-solid fa-trash-can mr-1"></i> Hapus Rentang
-                </button>
+                ${bisaExport ? `
+                  <button type="button" onclick="exportArsipSuratCsv()"
+                    class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 transition">
+                    <i class="fa-solid fa-file-excel mr-1"></i> Excel
+                  </button>
+                  <button type="button" onclick="cetakTabelArsipPersuratan()"
+                    class="px-3 py-2 rounded-xl bg-slate-800 text-white text-xs font-bold hover:bg-slate-900 transition">
+                    <i class="fa-solid fa-print mr-1"></i> Cetak
+                  </button>
+                ` : ''}
+                ${bisaHapus ? `
+                  <button type="button" onclick="hapusRentangArsipPersuratan()"
+                    class="px-3 py-2 rounded-xl bg-rose-50 text-rose-600 border border-rose-200 text-xs font-bold hover:bg-rose-600 hover:text-white transition">
+                    <i class="fa-solid fa-trash-can mr-1"></i> Hapus Rentang
+                  </button>
+                ` : ''}
               </div>
             </div>
 
@@ -1596,10 +1638,12 @@
                           class="w-8 h-8 rounded-lg bg-violet-50 text-violet-700 hover:bg-violet-600 hover:text-white flex items-center justify-center transition">
                           <i class="fa-solid fa-print text-xs"></i>
                         </button>
-                        <button type="button" onclick="hapusArsipPersuratanByIndex(${idx})" title="Hapus Baris"
-                          class="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white flex items-center justify-center transition">
-                          <i class="fa-solid fa-trash text-xs"></i>
-                        </button>
+                        ${bisaHapus ? `
+                          <button type="button" onclick="hapusArsipPersuratanByIndex(${idx})" title="Hapus Baris"
+                            class="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white flex items-center justify-center transition">
+                            <i class="fa-solid fa-trash text-xs"></i>
+                          </button>
+                        ` : ''}
                       </div>
                     </td>
                   </tr>
@@ -1666,24 +1710,38 @@
       openGlobalModal(html);
     }
 
-    function cetakUlangArsipByIndex(idx) {
-      const a = (window.__arsipPersuratanViewCache || [])[idx];
-      if (!a) return;
-      const nomorTarget = String(a.nomorUtuh || a.nomorSurat || '').trim().toLowerCase();
-      const snapLocal = (appData.arsipSurat || []).find(s => String(s.nomorSurat || '').trim().toLowerCase() === nomorTarget);
-      const htmlContent = (snapLocal && snapLocal.htmlSnapshot) || a.htmlSnapshot || `
-        <div style="font-family:serif; padding:24px;">
-          <h3 style="text-align:center;">${escapeHtml(a.isiSurat || 'SURAT')}</h3>
-          <p style="text-align:center;">Nomor: ${escapeHtml(a.nomorUtuh || '-')}</p>
-          <p>Pemohon: <b>${escapeHtml(a.pihak || '-')}</b> (NIK: ${escapeHtml(a.nik || '-')})</p>
-          <p>Keperluan: ${escapeHtml(a.tujuan || '-')}</p>
-        </div>
-      `;
-      const printEl = document.getElementById('printAreaContainer');
-      printEl.innerHTML = htmlContent;
-      printEl.classList.remove('hidden');
-      window.print();
-      setTimeout(() => printEl.classList.add('hidden'), 500);
+    function hapusArsipPersuratanByIndex(idx) {
+      if (!canUserDeletePersuratan()) {
+        if (typeof showToast === 'function') showToast('Anda tidak memiliki hak akses untuk menghapus arsip persuratan.', 'error');
+        return;
+      }
+      const target = (window.__arsipPersuratanViewCache || [])[idx];
+      if (!target) return;
+      const targetNomor = target.nomorUtuh || target.noRegister || target.nomorSurat || '';
+      const isNikah = target.jenis === 'nikah';
+
+      konfirmasiHapusPersuratanModal(`Yakin ingin menghapus arsip surat "${targetNomor || '-'}" secara permanen?`, async () => {
+        if (isNikah && Array.isArray(window.__allPernikahanCache)) {
+          window.__allPernikahanCache = window.__allPernikahanCache.filter(r =>
+            String(r.nomorUtuh || r.noRegister || '').replace(/\s+/g, '') !== String(targetNomor).replace(/\s+/g, '')
+          );
+        } else if (Array.isArray(window.__riwayatPersuratanCache)) {
+          window.__riwayatPersuratanCache = window.__riwayatPersuratanCache.filter(r => r.nomorUtuh !== target.nomorUtuh);
+        }
+        appData.arsipSurat = (appData.arsipSurat || []).filter(a => a.nomorSurat !== targetNomor);
+        renderApp();
+
+        if (typeof postToGasDirect === 'function') {
+          await postToGasDirect({
+            action: 'deleteRegisterItem',
+            jenis: isNikah ? 'nikah' : 'pelayanan',
+            nomorUtuh: targetNomor,
+            tglSurat: target.tglSurat || '',
+            isiSurat: isNikah ? (target.namaSuami || '') : (target.isiSurat || '')
+          });
+        }
+        showToast('Arsip surat dihapus dari daftar & Google Sheets.', 'success');
+      });
     }
 
     function cetakUlangArsipSurat(id) {
@@ -1724,23 +1782,33 @@
       showToast('Arsip surat dihapus dari daftar & Google Sheets.', 'success');
     }
 
-    async function hapusRentangArsipPersuratan() {
+    function hapusRentangArsipPersuratan() {
+      if (!canUserDeletePersuratan()) {
+        if (typeof showToast === 'function') showToast('Anda tidak memiliki hak akses untuk menghapus arsip persuratan.', 'error');
+        return;
+      }
       const from = uiState.arsipDateFrom || '';
       const to = uiState.arsipDateTo || '';
       if (!from && !to) {
         showToast('Pilih rentang tanggal terlebih dahulu pada filter s/d!', 'warning');
         return;
       }
-      if (typeof postToGasDirect === 'function') {
-        const res = await postToGasDirect({ action: 'deleteRegisterByRange', jenis: 'pelayanan', from, to });
-        if (res && res.status === 'success') {
-          showToast(`Berhasil menghapus ${res.deletedCount || 0} baris pada rentang tanggal.`, 'success');
-          syncArsipPersuratanDariSheet(true);
+      konfirmasiHapusPersuratanModal(`Yakin ingin menghapus seluruh arsip persuratan pada rentang tanggal ${from || '...'} s/d ${to || '...'}?`, async () => {
+        if (typeof postToGasDirect === 'function') {
+          const res = await postToGasDirect({ action: 'deleteRegisterByRange', jenis: 'pelayanan', from, to });
+          if (res && res.status === 'success') {
+            showToast(`Berhasil menghapus ${res.deletedCount || 0} baris pada rentang tanggal.`, 'success');
+            syncArsipPersuratanDariSheet(true);
+          }
         }
-      }
+      });
     }
 
     function cetakTabelArsipPersuratan() {
+      if (!canUserExportPersuratan()) {
+        if (typeof showToast === 'function') showToast('Anda tidak memiliki hak akses untuk mencetak tabel arsip persuratan.', 'error');
+        return;
+      }
       const list = window.__arsipPersuratanViewCache || [];
       const printEl = document.getElementById('printAreaContainer');
       printEl.innerHTML = `
@@ -1758,6 +1826,10 @@
     }
 
     function exportArsipSuratCsv() {
+      if (!canUserExportPersuratan()) {
+        if (typeof showToast === 'function') showToast('Anda tidak memiliki hak akses untuk export arsip persuratan.', 'error');
+        return;
+      }
       const headers = ['Nomor Surat', 'Tanggal Surat', 'Jenis Surat', 'Pemohon', 'NIK', 'Alamat', 'Keperluan', 'Audit Log'];
       const list = getFilteredArsipPersuratanBase();
       const lines = list.map(a =>

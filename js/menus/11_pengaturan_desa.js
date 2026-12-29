@@ -1159,7 +1159,23 @@
         scopeType: found.scopeType || 'ALL',
         scopeValues: Array.isArray(found.scopeValues) ? found.scopeValues : ['ALL'],
         allowedMenus: Array.isArray(found.allowedMenus) ? found.allowedMenus : ALL_MENU_ITEMS.map(m => m.id),
-        allowedRegisters: Array.isArray(found.allowedRegisters) ? found.allowedRegisters : ['pelayanan', 'keluar', 'masuk', 'sk', 'waris', 'custom'],
+        allowedRegisters: (() => {
+          if (Array.isArray(found.allowedRegisters)) return found.allowedRegisters;
+          if (typeof found.allowedRegisters === 'string' && found.allowedRegisters.trim()) {
+            try {
+              const parsed = JSON.parse(found.allowedRegisters);
+              return Array.isArray(parsed) ? parsed : [];
+            } catch (e) {
+              return found.allowedRegisters.split(',').map(s => s.trim()).filter(Boolean);
+            }
+          }
+          return [];
+        })(),
+        canDeleteRegister: Boolean(found.canDeleteRegister),
+        canExportRegister: Boolean(found.canExportRegister),
+        canEditKodeDesa: Boolean(found.canEditKodeDesa),
+        canDeletePermohonan: Boolean(found.canDeletePermohonan),
+        canExportPermohonan: Boolean(found.canExportPermohonan),
         pbbPermissions: (found.pbbPermissions && typeof found.pbbPermissions === 'object') ? found.pbbPermissions : {},
         pbbScope: found.pbbScope === 'penarik' ? 'penarik' : 'semua'
       } : {
@@ -1173,7 +1189,12 @@
         scopeType: 'ALL',
         scopeValues: ['ALL'],
         allowedMenus: ['beranda', 'master_penduduk', 'input_penduduk', 'permohonan_rtrw', 'profil_saya'],
-        allowedRegisters: ['pelayanan', 'keluar', 'masuk', 'sk', 'waris', 'custom'],
+        allowedRegisters: ['pelayanan', 'keluar', 'masuk', 'sk', 'waris', 'nikah'],
+        canDeleteRegister: false,
+        canExportRegister: false,
+        canEditKodeDesa: false,
+        canDeletePermohonan: false,
+        canExportPermohonan: false,
         pbbPermissions: { inputEdit: false, splitNop: false, bayar: false, lihatRekap: false },
         pbbScope: 'semua',
         canVerifyPenduduk: false,
@@ -1261,8 +1282,7 @@
           </div>
 
           <!-- 2b. Centang Hak Akses Sub-Register Surat & Arsip -->
-          <div class="p-3.5 rounded-xl bg-violet-50/60 border border-violet-200 space-y-2">
-            <div class="text-xs font-extrabold text-violet-900">2b. Hak Akses Sub-Register Surat & Arsip</div>
+          <div id="subHakRegister" class="${u.allowedMenus.includes('register_arsip') ? '' : 'hidden'} p-4 rounded-2xl bg-indigo-50/70 border border-indigo-200 space-y-2.5">            <div class="text-xs font-extrabold text-violet-900">2b. Hak Akses Sub-Register Surat & Arsip</div>
             <div class="text-[11px] text-violet-700/80">Pilih buku register mana saja yang boleh dibuka oleh akun ini (jika menu <em>Register Surat & Arsip</em> dicentang).</div>
             <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
               ${[
@@ -1279,11 +1299,24 @@
                 </label>
               `).join('')}
             </div>
+            <div class="pt-2.5 mt-2.5 border-t border-violet-200/80 grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs font-semibold text-slate-700">
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" id="usrCanDeleteRegister" ${u.canDeleteRegister ? 'checked' : ''} class="w-4 h-4 rounded text-violet-600" />
+                <span>Hapus Data & Rentang</span>
+              </label>
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" id="usrCanExportRegister" ${u.canExportRegister ? 'checked' : ''} class="w-4 h-4 rounded text-violet-600" />
+                <span>Export Excel & Cetak</span>
+              </label>
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" id="usrCanEditKodeDesa" ${u.canEditKodeDesa ? 'checked' : ''} class="w-4 h-4 rounded text-violet-600" />
+                <span>Ubah Kode Desa</span>
+              </label>
+            </div>
           </div>
           
           <!-- 2c. Centang Hak Akses Sub-Modul & Cakupan Data PBB Desa -->
-          <div class="p-3.5 rounded-xl bg-teal-50/70 border border-teal-200 space-y-2.5">
-            <div>
+          <div id="subHakPbb" class="${u.allowedMenus.includes('pbb_desa') ? '' : 'hidden'} p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200 space-y-3">            <div>
               <div class="text-xs font-extrabold text-teal-900">2c. Hak Akses Sub-Modul & Cakupan Data PBB Desa</div>
               <div class="text-[11px] text-teal-700/80">Pilih fitur PBB yang boleh diakses & cakupan data untuk akun ini (jika menu <em>PBB Desa</em> dicentang).</div>
             </div>
@@ -1313,28 +1346,90 @@
               </select>
             </div>
           </div>
+          
+          <!-- 2d. Hak Akses Sub-Modul Permohonan RT/RW -->
+          <div id="subHakPermohonan" class="${u.allowedMenus.includes('permohonan_rtrw') ? '' : 'hidden'} p-4 rounded-2xl bg-sky-50/70 border border-sky-200 space-y-2.5">
+            <div>
+              <div class="text-xs font-extrabold text-sky-900">2d. Hak Akses Sub-Modul Permohonan RT/RW</div>
+              <div class="text-[11px] text-sky-700">Atur seluruh izin menu <em>Permohonan RT/RW</em> di satu tempat (otomatis tampil jika menu dicentang).</div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-semibold text-slate-700">
+              <label class="inline-flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" id="usrCanAjukanPengantar" ${u.canAjukanPengantar ? 'checked' : ''} class="w-4 h-4 rounded text-sky-600" />
+                <span>Ajukan Permohonan Pengantar RT/RW (canAjukanPengantar)</span>
+              </label>
+              <label class="inline-flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" id="usrCanKirimInfoRtRw" ${u.canKirimInfoRtRw ? 'checked' : ''} class="w-4 h-4 rounded text-sky-600" />
+                <span>Kirim Info / Instruksi ke RT/RW (canKirimInfoRtRw)</span>
+              </label>
+              <label class="inline-flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" id="usrCanDeletePermohonan" ${u.canDeletePermohonan ? 'checked' : ''} class="w-4 h-4 rounded text-sky-600" />
+                <span>Hapus Data & Periode (Permohonan & Instruksi)</span>
+              </label>
+              <label class="inline-flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" id="usrCanExportPermohonan" ${u.canExportPermohonan ? 'checked' : ''} class="w-4 h-4 rounded text-sky-600" />
+                <span>Export Excel Riwayat Permohonan</span>
+              </label>
+            </div>
+          </div>
 
-          <!-- 3, 4 & 5. Hak Khusus Verifikasi, Pengumuman & Struktur Desa -->
-          <div class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
-            <label class="flex items-center gap-2.5 text-xs font-bold text-slate-800 cursor-pointer">
+              <!-- 2e. Hak Akses Sub-Modul Persuratan Desa -->
+          <div id="subHakPersuratan" class="${u.allowedMenus.includes('persuratan') ? '' : 'hidden'} p-4 rounded-2xl bg-violet-50/70 border border-violet-200 space-y-2.5">
+            <div>
+              <div class="text-xs font-extrabold text-violet-900">2e. Hak Akses Sub-Modul Persuratan Desa</div>
+              <div class="text-[11px] text-violet-700">Atur izin hapus & export/cetak arsip (otomatis tampil jika menu <em>Persuratan Desa</em> dicentang).</div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-semibold text-slate-700">
+              <label class="inline-flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" id="usrCanDeletePersuratan" ${u.canDeletePersuratan ? 'checked' : ''} class="w-4 h-4 rounded text-violet-600" />
+                <span>Hapus Baris & Hapus Rentang Arsip (canDeletePersuratan)</span>
+              </label>
+              <label class="inline-flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" id="usrCanExportPersuratan" ${u.canExportPersuratan ? 'checked' : ''} class="w-4 h-4 rounded text-violet-600" />
+                <span>Export Excel & Cetak Tabel Arsip (canExportPersuratan)</span>
+              </label>
+            </div>
+          </div>
+          
+          <!-- 2f. Hak Akses Sub-Modul Master Penduduk -->
+          <div id="subHakMasterPenduduk" class="${(u.allowedMenus || []).includes('master_penduduk') ? '' : 'hidden'} p-4 rounded-2xl bg-sky-50/70 border border-sky-200 space-y-2.5">
+            <div>
+              <div class="text-xs font-extrabold text-sky-900">2f. Hak Akses Sub-Modul Master Penduduk</div>
+              <div class="text-[11px] text-sky-700">Atur izin fitur aksi di Master Penduduk (otomatis tampil jika menu <em>Master Penduduk</em> dicentang).</div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs font-semibold text-slate-700">
+              <label class="inline-flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" id="usrCanExportImportPenduduk" ${u.canExportImportPenduduk ? 'checked' : ''} class="w-4 h-4 rounded text-sky-600" />
+                <span>Import & Export CSV</span>
+              </label>
+              <label class="inline-flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" id="usrCanEditPendudukMaster" ${u.canEditPendudukMaster ? 'checked' : ''} class="w-4 h-4 rounded text-sky-600" />
+                <span>Tombol Edit Data</span>
+              </label>
+              <label class="inline-flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" id="usrCanPisahKkMaster" ${u.canPisahKkMaster ? 'checked' : ''} class="w-4 h-4 rounded text-sky-600" />
+                <span>Tombol Pisah KK</span>
+              </label>
+            </div>
+          </div>
+          
+          <!-- 3, 4, 5 & 6. Hak Khusus Verifikasi, Pengumuman, Struktur & Ekspor Laporan -->
+          <div id="subHakKhususWrap" class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
+            <label id="subHakVerify" class="${(u.allowedMenus || []).includes('verifikasi_penduduk') ? '' : 'hidden'} flex items-center gap-2.5 text-xs font-bold text-slate-800 cursor-pointer">
               <input id="usrCanVerify" type="checkbox" ${u.canVerifyPenduduk ? 'checked' : ''} class="w-4 h-4 rounded text-emerald-600" />
               <span>3. Berhak Memverifikasi Data Penduduk (canVerifyPenduduk)</span>
             </label>
-            <label class="flex items-center gap-2.5 text-xs font-bold text-slate-800 cursor-pointer">
+            <label id="subHakPengumuman" class="${(u.allowedMenus || []).includes('beranda') ? '' : 'hidden'} flex items-center gap-2.5 text-xs font-bold text-slate-800 cursor-pointer">
               <input id="usrCanPengumuman" type="checkbox" ${u.canManagePengumuman ? 'checked' : ''} class="w-4 h-4 rounded text-emerald-600" />
               <span>4. Berhak Mengelola Panel Informasi / Pengumuman Desa (canManagePengumuman)</span>
             </label>
-            <label class="flex items-center gap-2.5 text-xs font-bold text-slate-800 cursor-pointer">
+            <label id="subHakStruktur" class="${(u.allowedMenus || []).includes('struktur_desa') ? '' : 'hidden'} flex items-center gap-2.5 text-xs font-bold text-slate-800 cursor-pointer">
               <input id="usrCanStruktur" type="checkbox" ${u.canManageStruktur ? 'checked' : ''} class="w-4 h-4 rounded text-emerald-600" />
               <span>5. Berhak Mengelola Struktur & Lembaga Desa (canManageStruktur)</span>
             </label>
-            <label class="flex items-center gap-2.5 text-xs font-bold text-slate-800 cursor-pointer">
-              <input id="usrCanAjukanPengantar" type="checkbox" ${u.canAjukanPengantar ? 'checked' : ''} class="w-4 h-4 rounded text-emerald-600" />
-              <span>6. Berhak Mengajukan Permohonan Pengantar RT/RW (canAjukanPengantar)</span>
-            </label>
-            <label class="flex items-center gap-2.5 text-xs font-bold text-slate-800 cursor-pointer">
-              <input id="usrCanInfoRtRw" type="checkbox" ${u.canKirimInfoRtRw ? 'checked' : ''} class="w-4 h-4 rounded text-emerald-600" />
-              <span>7. Berhak Mengirim Info / Instruksi ke RT/RW (canKirimInfoRtRw)</span>
+              <label id="subHakExportLaporan" class="${(u.allowedMenus || []).includes('laporan_penduduk') ? '' : 'hidden'} flex items-center gap-2.5 text-xs font-bold text-slate-800 cursor-pointer">
+              <input id="usrCanExportLaporan" type="checkbox" ${u.canExportLaporan ? 'checked' : ''} class="w-4 h-4 rounded text-emerald-600" />
+              <span>6. Berhak Ekspor Excel & Cetak Mutasi Laporan Rekap (canExportLaporan)</span>
             </label>
           </div>
 
@@ -1346,6 +1441,43 @@
       `;
       openGlobalModal(html);
     }
+
+    function toggleSubMenuHakAkses() {
+      const checkedMenus = Array.from(document.querySelectorAll('input[name="usrAllowedMenus"]:checked'))
+        .map(el => el.value);
+
+      const mapSub = {
+        register_arsip: 'subHakRegister',
+        pbb_desa: 'subHakPbb',
+        persuratan: 'subHakPersuratan',
+        master_penduduk: 'subHakMasterPenduduk',
+        permohonan_rtrw: 'subHakPermohonan',
+        verifikasi_penduduk: 'subHakVerify',
+        beranda: 'subHakPengumuman',
+        struktur_desa: 'subHakStruktur',
+        laporan_penduduk: 'subHakExportLaporan'
+      };
+
+      Object.entries(mapSub).forEach(([menuId, boxId]) => {
+        const box = document.getElementById(boxId);
+        if (!box) return;
+        box.classList.toggle('hidden', !checkedMenus.includes(menuId));
+      });
+
+      // Sembunyikan kotak pembungkus hijau jika keempat menu (3, 4, 5, 6) tidak ada yang dipilih
+      const wrapKhusus = document.getElementById('subHakKhususWrap');
+      if (wrapKhusus) {
+        const adaYangTampil = ['verifikasi_penduduk', 'beranda', 'struktur_desa', 'laporan_penduduk'].some(id => checkedMenus.includes(id));
+        wrapKhusus.classList.toggle('hidden', !adaYangTampil);
+      }
+    }
+
+    // Pasang listener otomatis setiap kali checkbox menu utama berubah
+    document.addEventListener('change', (e) => {
+      if (e.target && e.target.name === 'usrAllowedMenus') {
+        toggleSubMenuHakAkses();
+      }
+    });
 
     function renderScopeCheckboxesInner(scopeType, selectedVals, dusunList, rwList, rtrwList) {
       if (scopeType === 'ALL') {
@@ -1390,6 +1522,13 @@
         scopeValues,
         allowedMenus: role === 'admin_lengkap' ? ALL_MENU_ITEMS.map(m => m.id) : allowedMenus,
         allowedRegisters: role === 'admin_lengkap' ? allRegisterIds : allowedRegisters,
+        canDeleteRegister: role === 'admin_lengkap' ? true : Boolean(document.getElementById('usrCanDeleteRegister')?.checked),
+        canExportRegister: role === 'admin_lengkap' ? true : Boolean(document.getElementById('usrCanExportRegister')?.checked),
+        canEditKodeDesa: role === 'admin_lengkap' ? true : Boolean(document.getElementById('usrCanEditKodeDesa')?.checked),
+        canDeletePermohonan: role === 'admin_lengkap' ? true : Boolean(document.getElementById('usrCanDeletePermohonan')?.checked),
+        canExportPermohonan: role === 'admin_lengkap' ? true : Boolean(document.getElementById('usrCanExportPermohonan')?.checked),
+        canDeletePersuratan: role === 'admin_lengkap' ? true : Boolean(document.getElementById('usrCanDeletePersuratan')?.checked),
+        canExportPersuratan: role === 'admin_lengkap' ? true : Boolean(document.getElementById('usrCanExportPersuratan')?.checked),
         pbbPermissions: role === 'admin_lengkap'
           ? { inputEdit: true, splitNop: true, bayar: true, lihatRekap: true }
           : {
@@ -1404,8 +1543,12 @@
         canVerifyPenduduk: role === 'admin_lengkap' ? true : document.getElementById('usrCanVerify').checked,
         canManagePengumuman: role === 'admin_lengkap' ? true : document.getElementById('usrCanPengumuman').checked,
         canManageStruktur: role === 'admin_lengkap' ? true : document.getElementById('usrCanStruktur').checked,
+        canExportLaporan: role === 'admin_lengkap' ? true : Boolean(document.getElementById('usrCanExportLaporan')?.checked),
+        canExportImportPenduduk: role === 'admin_lengkap' ? true : Boolean(document.getElementById('usrCanExportImportPenduduk')?.checked),
+        canEditPendudukMaster: role === 'admin_lengkap' ? true : Boolean(document.getElementById('usrCanEditPendudukMaster')?.checked),
+        canPisahKkMaster: role === 'admin_lengkap' ? true : Boolean(document.getElementById('usrCanPisahKkMaster')?.checked),
         canAjukanPengantar: Boolean(document.getElementById('usrCanAjukanPengantar')?.checked),
-        canKirimInfoRtRw: Boolean(document.getElementById('usrCanInfoRtRw')?.checked),
+        canKirimInfoRtRw: Boolean(document.getElementById('usrCanKirimInfoRtRw')?.checked),
         foto: nik ? `FOTO_INDIVIDU/${nik}.jpg` : ''
       };
 

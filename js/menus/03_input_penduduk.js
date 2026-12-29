@@ -1046,7 +1046,6 @@
                 <div>
                   <label class="block text-xs font-bold text-slate-700 mb-1">Sumber Air Bersih</label>
                   ${renderSelectWithCustom('f_SUMBER_AIR', 'SUMBER_AIR_BERSIH', d['SUMBER AIR BERSIH'])}
-                  </select>
                 </div>
                 <div>
                   <label class="block text-xs font-bold text-slate-700 mb-1">Kepemilikan Jamban</label>
@@ -1451,6 +1450,10 @@
 
     async function submitFormPenduduk55(e) {
       e.preventDefault();
+      if (typeof canUserAksesInput55Kolom === 'function' && !canUserAksesInput55Kolom()) {
+        if (typeof showToast === 'function') showToast('Anda tidak memiliki hak akses Input 55/Update Penduduk.', 'error');
+        return;
+      }
       if (uiState.inputMode === 'individu' && uiState.editingKkMemberIdx !== null) {
         simpanDraftIndividuKe1KK();
         return;
@@ -1613,7 +1616,21 @@
         });
       }
 
+      // OPTIMISTIC UI UPDATE: langsung perbarui appData.pendudukAktif & cache lokal agar perubahan seketika tampil
+      recordsToSave.forEach(rec => {
+        const nikKey = String(rec['NIK'] || '').trim();
+        if (!nikKey) return;
+        const existIdx = appData.pendudukAktif.findIndex(p => String(p['NIK'] || '').trim() === nikKey);
+        if (existIdx !== -1) {
+          appData.pendudukAktif[existIdx] = { ...appData.pendudukAktif[existIdx], ...rec };
+        } else {
+          appData.pendudukAktif.push(rec);
+        }
+      });
+      if (typeof saveLocalCache === 'function') saveLocalCache();
+
       stopGpsWatch();
+      uiState.editingNik = null;
       if (pendingMutasi) {
         window.__pendingMutasiMasuk = null;
         uiState.mutasiSubTab = 'masuk';
@@ -1624,9 +1641,9 @@
       }
       renderApp();
 
-      // Jika input dari alur Kelahiran atau Pendatang Baru, otomatis catat ke PENDATAAN 2023 + tab LAHIR / MUTASI MASUK
+      // Sinkronisasi di belakang layar (non-blocking UI)
       if (isKelahiranBaru || isPendatangBaru) {
-        await sendToGasBackend({
+        sendToGasBackend({
           action: 'prosesMutasiWeb',
           jenisMutasi: isKelahiranBaru ? 'KELAHIRAN' : 'MUTASI MASUK',
           pendata: currentUser.nama,
@@ -1639,15 +1656,17 @@
           } : { desa: recordsToSave[0]['ALAMAT LENGKAP ASAL'] || '' },
           records: recordsToSave,
           houseSync: { kk, values: houseSyncValues }
-        }, true);
-
-        if (isPendatangBaru && typeof syncMutasiMasukDariSheet === 'function') {
-          syncMutasiMasukDariSheet(true);
-        }
-        showToast(`${recordsToSave.length} warga baru tersimpan di ${SHEET_DB_ACTIVE} & tab ${isKelahiranBaru ? 'LAHIR' : 'MUTASI MASUK'}!`, 'success');
+        }, true).then(() => {
+          if (isPendatangBaru && typeof syncMutasiMasukDariSheet === 'function') {
+            syncMutasiMasukDariSheet(true);
+          }
+          showToast(`${recordsToSave.length} warga baru tersimpan di ${SHEET_DB_ACTIVE} & tab ${isKelahiranBaru ? 'LAHIR' : 'MUTASI MASUK'}!`, 'success');
+        }).catch(() => {});
       } else {
-        await upsertPendudukAtomicKeGas(recordsToSave, { kk, values: houseSyncValues });
-        showToast(`${recordsToSave.length} data penduduk tersimpan aman (anti-tindih) ke ${SHEET_DB_ACTIVE}!`, 'success');
+        showToast(`Perubahan ditampilkan! Menyinkronkan ${recordsToSave.length} data ke ${SHEET_DB_ACTIVE}...`, 'info');
+        upsertPendudukAtomicKeGas(recordsToSave, { kk, values: houseSyncValues }).then(() => {
+          showToast(`${recordsToSave.length} data penduduk tersimpan aman (anti-tindih) ke ${SHEET_DB_ACTIVE}!`, 'success');
+        }).catch(() => {});
       }
     }
 

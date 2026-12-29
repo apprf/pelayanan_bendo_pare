@@ -530,8 +530,27 @@
         // Jangan hit server GAS saat tab browser sedang disembunyikan / tidak aktif
         if (document.hidden) return;
         if (appData.config.modeAplikasi === 'REAL' && syncStatus.state !== 'syncing') {
-          quickSyncFromGasBackend(false);
-          if (typeof pbbQuickSyncIfNeeded === 'function') pbbQuickSyncIfNeeded(false);
+          const tabAktif = typeof activeTab !== 'undefined' ? activeTab : '';
+          if (tabAktif === 'pbb_desa') {
+            // Prioritas 1: data PBB saja
+            if (typeof pbbQuickSyncIfNeeded === 'function') pbbQuickSyncIfNeeded(false);
+            // Prioritas 2: patch data pendukung di belakang layar
+            setTimeout(() => {
+              if (!document.hidden && syncStatus.state !== 'syncing') quickSyncFromGasBackend(false);
+            }, 2500);
+          } else if (tabAktif === 'master_penduduk') {
+            // Prioritas 1: sinkron data operasional cepat
+            quickSyncFromGasBackend(false);
+            // Prioritas 2: patch indeks foto Drive jika masih kosong
+            setTimeout(() => {
+              if (!document.hidden && typeof loadDriveIndexLazy === 'function' && Object.keys(driveFileIndexMap || {}).length === 0) {
+                loadDriveIndexLazy();
+              }
+            }, 2000);
+          } else {
+            quickSyncFromGasBackend(false);
+            if (typeof pbbQuickSyncIfNeeded === 'function') pbbQuickSyncIfNeeded(false);
+          }
         }
       }, AUTO_SYNC_INTERVAL_MS);
     }
@@ -654,17 +673,20 @@
       }
 
       const gasUrl = appData.config.gasWebAppUrl || DEFAULT_GAS_WEB_APP_URL;
+      const unameParam = (currentUser && currentUser.username)
+        ? `&username=${encodeURIComponent(currentUser.username)}`
+        : '';
       updateSyncStatus('syncing', 'Menarik data dari Google Sheets...');
       let res = null;
 
       // 1. Primary GET ?action=getAllData
       try {
-        const r = await fetch(`${gasUrl}?action=getAllData&t=${Date.now()}`);
+        const r = await fetch(`${gasUrl}?action=getAllData${unameParam}&t=${Date.now()}`);
         res = await r.json();
       } catch (e1) {
         // 2. Fallback POST { action: "getAllData" }
         try {
-          res = await postToGasDirect({ action: 'getAllData' });
+          res = await postToGasDirect({ action: 'getAllData', username: currentUser?.username || '' });
         } catch (e2) {
           // 3. Fallback JSONP
           try {
@@ -917,33 +939,302 @@
       }
     }
 
+    // Helper: terapkan snapshot akun terbaru dari server (tanpa perlu logout jika hanya hak akses yang berubah)
+    function applyCurrentUserSnapshotFromServer_(snapshot) {
+      if (!currentUser || !snapshot || typeof snapshot !== 'object') return false;
+
+      // Jika akun dihapus atau dinonaktifkan oleh admin
+      if (snapshot.__deleted === true || snapshot.active === false || String(snapshot.status || '').toLowerCase() === 'nonaktif') {
+        if (typeof showToast === 'function') {
+          showToast('Akun Anda telah dinonaktifkan atau dihapus. Silakan login ulang.', 'error');
+        }
+        if (typeof handleLogout === 'function') handleLogout();
+        else if (typeof logout === 'function') logout();
+        return false;
+      }
+
+      // Jika password diubah di perangkat lain -> paksa logout
+      const passLama = String(currentUser.password || '');
+      const passBaru = String(snapshot.password || '');
+      if (passLama && passBaru && passLama !== passBaru) {
+        if (typeof showToast === 'function') {
+          showToast('Password akun Anda telah diubah di perangkat lain. Silakan login ulang.', 'warning');
+        }
+        if (typeof handleLogout === 'function') handleLogout();
+        else if (typeof logout === 'function') logout();
+        return false;
+      }
+
+      // Normalisasi array allowedMenus agar perbandingan akurat
+      const normMenus = (val) => Array.isArray(val)
+        ? val
+        : (typeof val === 'string' && val.trim() ? val.split(',').map(s => s.trim()).filter(Boolean) : []);
+
+      const nextUser = {
+        ...currentUser,
+        ...snapshot,
+        allowedMenus: normMenus(snapshot.allowedMenus !== undefined ? snapshot.allowedMenus : currentUser.allowedMenus),
+        canVerifyPenduduk: snapshot.canVerifyPenduduk === true || String(snapshot.canVerifyPenduduk).toLowerCase() === 'true',
+        canManagePengumuman: snapshot.canManagePengumuman === true || String(snapshot.canManagePengumuman).toLowerCase() === 'true',
+        canManageStruktur: snapshot.canManageStruktur === true || String(snapshot.canManageStruktur).toLowerCase() === 'true',
+        canExportLaporan: snapshot.canExportLaporan === true || String(snapshot.canExportLaporan).toLowerCase() === 'true',
+        canExportImportPenduduk: snapshot.canExportImportPenduduk === true || String(snapshot.canExportImportPenduduk).toLowerCase() === 'true',
+        canEditPendudukMaster: snapshot.canEditPendudukMaster === true || String(snapshot.canEditPendudukMaster).toLowerCase() === 'true',
+        canPisahKkMaster: snapshot.canPisahKkMaster === true || String(snapshot.canPisahKkMaster).toLowerCase() === 'true',
+        canAjukanPengantar: snapshot.canAjukanPengantar === true || String(snapshot.canAjukanPengantar).toLowerCase() === 'true',
+        canKirimInfoRtRw: snapshot.canKirimInfoRtRw === true || String(snapshot.canKirimInfoRtRw).toLowerCase() === 'true',
+        canDeletePersuratan: snapshot.canDeletePersuratan === true || String(snapshot.canDeletePersuratan).toLowerCase() === 'true',
+        canExportPersuratan: snapshot.canExportPersuratan === true || String(snapshot.canExportPersuratan).toLowerCase() === 'true'
+      };
+
+      const changed = JSON.stringify({
+        role: currentUser.role,
+        allowedMenus: currentUser.allowedMenus,
+        pbbPermissions: currentUser.pbbPermissions,
+        pbbScope: currentUser.pbbScope,
+        scopeType: currentUser.scopeType,
+        scopeValues: currentUser.scopeValues,
+        canVerifyPenduduk: currentUser.canVerifyPenduduk,
+        canManagePengumuman: currentUser.canManagePengumuman,
+        canManageStruktur: currentUser.canManageStruktur,
+        canExportLaporan: currentUser.canExportLaporan,
+        canExportImportPenduduk: currentUser.canExportImportPenduduk,
+        canEditPendudukMaster: currentUser.canEditPendudukMaster,
+        canPisahKkMaster: currentUser.canPisahKkMaster,
+        canDeletePersuratan: currentUser.canDeletePersuratan,
+        canExportPersuratan: currentUser.canExportPersuratan
+      }) !== JSON.stringify({
+        role: nextUser.role,
+        allowedMenus: nextUser.allowedMenus,
+        pbbPermissions: nextUser.pbbPermissions,
+        pbbScope: nextUser.pbbScope,
+        scopeType: nextUser.scopeType,
+        scopeValues: nextUser.scopeValues,
+        canVerifyPenduduk: nextUser.canVerifyPenduduk,
+        canManagePengumuman: nextUser.canManagePengumuman,
+        canManageStruktur: nextUser.canManageStruktur,
+        canExportLaporan: nextUser.canExportLaporan,
+        canExportImportPenduduk: nextUser.canExportImportPenduduk,
+        canEditPendudukMaster: nextUser.canEditPendudukMaster,
+        canPisahKkMaster: nextUser.canPisahKkMaster,
+        canDeletePersuratan: nextUser.canDeletePersuratan,
+        canExportPersuratan: nextUser.canExportPersuratan
+      });
+
+      if (changed) {
+        currentUser = nextUser;
+        try { localStorage.setItem('simdesa_current_user', JSON.stringify(currentUser)); } catch (_) {}
+        // Jika tab yang sedang dibuka baru saja dicabut aksesnya, alihkan ke beranda
+        if (currentUser.role !== 'admin_lengkap' && typeof activeTab !== 'undefined' && activeTab !== 'beranda') {
+          if (!currentUser.allowedMenus.includes(activeTab)) {
+            activeTab = 'beranda';
+          }
+        }
+        if (typeof showToast === 'function') {
+          showToast('Hak akses akun Anda telah diperbarui oleh Admin.', 'info');
+        }
+      }
+      return changed;
+    }
+
+    // Tahap 1: Muat hanya APP_CONFIG dan APP_USERS saat pertama kali web dibuka (sebelum login)
+    async function loadBootstrapAuth(showFeedback = false) {
+      if (appData?.config?.modeAplikasi === 'DEMO') return false;
+      const gasUrl = appData?.config?.gasWebAppUrl || DEFAULT_GAS_WEB_APP_URL;
+      if (!gasUrl) return false;
+
+      updateSyncStatus('syncing', 'Memuat konfigurasi & akun...');
+      try {
+        const sep = gasUrl.includes('?') ? '&' : '?';
+        const r = await fetch(`${gasUrl}${sep}action=getBootstrapAuth&t=${Date.now()}`);
+        const res = await r.json();
+        if (res && res.status === 'success' && res.data) {
+          const d = res.data;
+          if (d.config && typeof d.config === 'object') {
+            appData.config = {
+              ...getDefaultConfig(),
+              ...appData.config,
+              ...d.config,
+              modeAplikasi: 'REAL'
+            };
+          }
+          if (Array.isArray(d.users) && d.users.length > 0) {
+            appData.users = d.users;
+          }
+          saveLocalCache();
+          updateSyncStatus('online', 'Siap login');
+          if (typeof renderApp === 'function') renderApp();
+          return true;
+        }
+      } catch (err) {
+        console.warn('Lazy load indeks foto Drive dilewati:', err);
+      } finally {
+        window.__isLoadingDriveIndex = false;
+      }
+    }
+
+    // Helper: terapkan snapshot akun terbaru dari server (tanpa perlu logout jika hanya hak akses yang berubah)
+    function applyCurrentUserSnapshotFromServer_(snapshot) {
+      if (!currentUser || !snapshot || typeof snapshot !== 'object') return false;
+
+      // Jika akun dihapus atau dinonaktifkan oleh admin
+      if (snapshot.__deleted === true || snapshot.active === false || String(snapshot.status || '').toLowerCase() === 'nonaktif') {
+        if (typeof showToast === 'function') {
+          showToast('Akun Anda telah dinonaktifkan atau dihapus. Silakan login ulang.', 'error');
+        }
+        if (typeof handleLogout === 'function') handleLogout();
+        else if (typeof logout === 'function') logout();
+        return false;
+      }
+
+      // Jika password diubah di perangkat lain -> paksa logout
+      const passLama = String(currentUser.password || '');
+      const passBaru = String(snapshot.password || '');
+      if (passLama && passBaru && passLama !== passBaru) {
+        if (typeof showToast === 'function') {
+          showToast('Password akun Anda telah diubah di perangkat lain. Silakan login ulang.', 'warning');
+        }
+        if (typeof handleLogout === 'function') handleLogout();
+        else if (typeof logout === 'function') logout();
+        return false;
+      }
+
+      // Normalisasi array allowedMenus agar perbandingan akurat
+      const normMenus = (val) => Array.isArray(val)
+        ? val
+        : (typeof val === 'string' && val.trim() ? val.split(',').map(s => s.trim()).filter(Boolean) : []);
+
+      const nextUser = {
+        ...currentUser,
+        ...snapshot,
+        allowedMenus: normMenus(snapshot.allowedMenus !== undefined ? snapshot.allowedMenus : currentUser.allowedMenus),
+        canVerifyPenduduk: snapshot.canVerifyPenduduk === true || String(snapshot.canVerifyPenduduk).toLowerCase() === 'true',
+        canManagePengumuman: snapshot.canManagePengumuman === true || String(snapshot.canManagePengumuman).toLowerCase() === 'true',
+        canManageStruktur: snapshot.canManageStruktur === true || String(snapshot.canManageStruktur).toLowerCase() === 'true',
+        canExportLaporan: snapshot.canExportLaporan === true || String(snapshot.canExportLaporan).toLowerCase() === 'true',
+        canExportImportPenduduk: snapshot.canExportImportPenduduk === true || String(snapshot.canExportImportPenduduk).toLowerCase() === 'true',
+        canEditPendudukMaster: snapshot.canEditPendudukMaster === true || String(snapshot.canEditPendudukMaster).toLowerCase() === 'true',
+        canPisahKkMaster: snapshot.canPisahKkMaster === true || String(snapshot.canPisahKkMaster).toLowerCase() === 'true',
+        canAjukanPengantar: snapshot.canAjukanPengantar === true || String(snapshot.canAjukanPengantar).toLowerCase() === 'true',
+        canKirimInfoRtRw: snapshot.canKirimInfoRtRw === true || String(snapshot.canKirimInfoRtRw).toLowerCase() === 'true',
+        canDeletePersuratan: snapshot.canDeletePersuratan === true || String(snapshot.canDeletePersuratan).toLowerCase() === 'true',
+        canExportPersuratan: snapshot.canExportPersuratan === true || String(snapshot.canExportPersuratan).toLowerCase() === 'true'
+      };
+
+      const changed = JSON.stringify({
+        role: currentUser.role,
+        allowedMenus: currentUser.allowedMenus,
+        pbbPermissions: currentUser.pbbPermissions,
+        pbbScope: currentUser.pbbScope,
+        scopeType: currentUser.scopeType,
+        scopeValues: currentUser.scopeValues,
+        canVerifyPenduduk: currentUser.canVerifyPenduduk,
+        canManagePengumuman: currentUser.canManagePengumuman,
+        canManageStruktur: currentUser.canManageStruktur,
+        canExportLaporan: currentUser.canExportLaporan,
+        canExportImportPenduduk: currentUser.canExportImportPenduduk,
+        canEditPendudukMaster: currentUser.canEditPendudukMaster,
+        canPisahKkMaster: currentUser.canPisahKkMaster,
+        canDeletePersuratan: currentUser.canDeletePersuratan,
+        canExportPersuratan: currentUser.canExportPersuratan
+      }) !== JSON.stringify({
+        role: nextUser.role,
+        allowedMenus: nextUser.allowedMenus,
+        pbbPermissions: nextUser.pbbPermissions,
+        pbbScope: nextUser.pbbScope,
+        scopeType: nextUser.scopeType,
+        scopeValues: nextUser.scopeValues,
+        canVerifyPenduduk: nextUser.canVerifyPenduduk,
+        canManagePengumuman: nextUser.canManagePengumuman,
+        canManageStruktur: nextUser.canManageStruktur,
+        canExportLaporan: nextUser.canExportLaporan,
+        canExportImportPenduduk: nextUser.canExportImportPenduduk,
+        canEditPendudukMaster: nextUser.canEditPendudukMaster,
+        canPisahKkMaster: nextUser.canPisahKkMaster,
+        canDeletePersuratan: nextUser.canDeletePersuratan,
+        canExportPersuratan: nextUser.canExportPersuratan
+      });
+
+      if (changed) {
+        currentUser = nextUser;
+        try { localStorage.setItem('simdesa_current_user', JSON.stringify(currentUser)); } catch (_) {}
+        // Jika tab yang sedang dibuka baru saja dicabut aksesnya, alihkan ke beranda
+        if (currentUser.role !== 'admin_lengkap' && typeof activeTab !== 'undefined' && activeTab !== 'beranda') {
+          if (!currentUser.allowedMenus.includes(activeTab)) {
+            activeTab = 'beranda';
+          }
+        }
+        if (typeof showToast === 'function') {
+          showToast('Hak akses akun Anda telah diperbarui oleh Admin.', 'info');
+        }
+      }
+      return changed;
+    }
+
+    // Tahap 1: Muat hanya APP_CONFIG dan APP_USERS saat pertama kali web dibuka (sebelum login)
+    async function loadBootstrapAuth(showFeedback = false) {
+      if (appData?.config?.modeAplikasi === 'DEMO') return false;
+      const gasUrl = appData?.config?.gasWebAppUrl || DEFAULT_GAS_WEB_APP_URL;
+      if (!gasUrl) return false;
+
+      updateSyncStatus('syncing', 'Memuat konfigurasi & akun...');
+      try {
+        const sep = gasUrl.includes('?') ? '&' : '?';
+        const r = await fetch(`${gasUrl}${sep}action=getBootstrapAuth&t=${Date.now()}`);
+        const res = await r.json();
+        if (res && res.status === 'success' && res.data) {
+          const d = res.data;
+          if (d.config && typeof d.config === 'object') {
+            appData.config = {
+              ...getDefaultConfig(),
+              ...appData.config,
+              ...d.config,
+              modeAplikasi: 'REAL'
+            };
+          }
+          if (Array.isArray(d.users) && d.users.length > 0) {
+            appData.users = d.users;
+          }
+          saveLocalCache();
+          updateSyncStatus('online', 'Siap login');
+          if (typeof renderApp === 'function') renderApp();
+          return true;
+        }
+      } catch (err) {
+        console.warn('Bootstrap auth gagal, gunakan cache lokal:', err);
+      }
+      updateSyncStatus('offline', 'Menggunakan cache lokal');
+      return false;
+    }
+
+    // Tahap 2: Setelah login, muat data HANYA sesuai hak akses akun (allowedMenus)
+    async function loadDataByUserRole(user = currentUser) {
+      if (!user || appData?.config?.modeAplikasi === 'DEMO') return;
+      const isAdmin = user.role === 'admin_lengkap';
+      const menus = Array.isArray(user.allowedMenus) ? user.allowedMenus : [];
+
+      const butuhPenduduk = isAdmin || menus.some(m =>
+        ['master_penduduk', 'input_penduduk', 'laporan_penduduk', 'verifikasi_penduduk', 'mutasi_penduduk'].includes(m)
+      );
+      const butuhPbb = isAdmin || menus.includes('pbb_desa');
+
+      // Selalu jalankan quick sync ringan (termasuk cek snapshot hak akses akun)
+      await quickSyncFromGasBackend(false);
+
+      // Muat modul sesuai hak akses
+      if (butuhPenduduk && (!Array.isArray(appData.pendudukAktif) || appData.pendudukAktif.length === 0)) {
+        await loadFromGasBackend(false);
+      }
+      if (butuhPbb && typeof pbbFetchCloud === 'function') {
+        pbbFetchCloud().catch(() => {});
+      }
+    }
+
     async function quickSyncFromGasBackend(showFeedback = false) {
       if (appData?.config?.modeAplikasi === 'DEMO') return false;
       const gasUrl = appData?.config?.gasWebAppUrl || DEFAULT_GAS_WEB_APP_URL;
       if (!gasUrl) return false;
 
-      // Jangan memicu loadFromGasBackend (5.973 jiwa) hanya karena indeks foto belum termuat!
-      // Cukup cek apakah data penduduk inti masih kosong.
-      const belumAdaPenduduk = !Array.isArray(appData?.pendudukAktif) || appData.pendudukAktif.length === 0;
-      if (belumAdaPenduduk) {
-        return await loadFromGasBackend(showFeedback);
-      }
-
-      if (typeof driveFileIndexMap === 'object' && Object.keys(driveFileIndexMap).length === 0) {
-        if (appData?.photoUrlMap && typeof appData.photoUrlMap === 'object' && Object.keys(appData.photoUrlMap).length > 0) {
-          Object.entries(appData.photoUrlMap).forEach(([k, v]) => {
-            if (typeof registerDriveFileMapping === 'function') {
-              registerDriveFileMapping(k, v);
-            } else {
-              driveFileIndexMap[k] = v;
-              driveFileIndexMap[k.toLowerCase()] = v;
-            }
-          });
-        } else if (typeof loadDriveIndexLazy === 'function') {
-          loadDriveIndexLazy(gasUrl);
-        }
-      }
-      
       if (typeof syncStatus !== 'undefined' && syncStatus.state === 'syncing') {
         return false;
       }
@@ -955,6 +1246,12 @@
       const applyQuickPayload = (resObj) => {
         const d = resObj && resObj.data ? resObj.data : null;
         if (!d || typeof d !== 'object') return false;
+
+        // Sinkronisasi langsung hak akses / deteksi ganti password akun aktif
+        if (d.currentUserSnapshot) {
+          applyCurrentUserSnapshotFromServer_(d.currentUserSnapshot);
+        }
+
         if (Array.isArray(d.strukturDesa) && d.strukturDesa.length > 0) {
           appData.strukturDesa = d.strukturDesa;
         }
@@ -976,9 +1273,13 @@
         return true;
       };
 
+      const unameParam = (currentUser && currentUser.username)
+        ? `&username=${encodeURIComponent(currentUser.username)}`
+        : '';
+
       try {
         const sep = gasUrl.includes('?') ? '&' : '?';
-        const r = await fetch(`${gasUrl}${sep}action=getQuickSync&t=${Date.now()}`);
+        const r = await fetch(`${gasUrl}${sep}action=getQuickSync${unameParam}&t=${Date.now()}`);
         const res = await r.json();
         if (res && res.status === 'success' && applyQuickPayload(res)) {
           if (typeof updateSyncStatus === 'function') {
@@ -1032,7 +1333,7 @@
         };
 
         const sep = gasUrl.includes('?') ? '&' : '?';
-        scriptEl.src = `${gasUrl}${sep}action=getQuickSync&callback=${cbName}&t=${Date.now()}`;
+        scriptEl.src = `${gasUrl}${sep}action=getQuickSync${unameParam}&callback=${cbName}&t=${Date.now()}`;
         document.body.appendChild(scriptEl);
       });
     }
@@ -1212,8 +1513,8 @@
           </div>
           <button type="button"
             ${isSyncing ? 'disabled' : ''}
-            onclick="if (!syncStatus || syncStatus.state !== 'syncing') { if (typeof loadFromGasBackend === 'function') loadFromGasBackend(true); }"
-            title="${isSyncing ? 'Sedang menyinkronkan...' : 'Sinkronisasi manual sekarang'}"
+            onclick="if (!syncStatus || syncStatus.state !== 'syncing') { if (typeof manualSyncCurrentMenu === 'function') manualSyncCurrentMenu(); }"
+            title="${isSyncing ? 'Sedang menyinkronkan...' : 'Sinkronisasi manual sesuai menu aktif'}"
             class="px-2.5 py-1 rounded-lg border text-[10px] font-bold inline-flex items-center gap-1.5 transition shrink-0 ${btnClass}">
             <i class="fa-solid ${iconClass}"></i>
             <span>${btnText}</span>
@@ -1223,6 +1524,56 @@
           ${escapeHtml(syncStatus?.message || 'Siap')} • <strong>${totalWarga}</strong> Jiwa${qCount > 0 ? ` • <span class="text-rose-300">${qCount} antrean</span>` : ''}
         </div>
       `;
+    }
+
+    // Sinkronisasi Manual Cerdas (Sama untuk tombol Header & Sidebar)
+    async function manualSyncCurrentMenu() {
+      if (appData?.config?.modeAplikasi === 'DEMO') {
+        if (typeof showToast === 'function') showToast('Mode Demo aktif (data tersimpan lokal).', 'info');
+        return false;
+      }
+      if (typeof syncStatus !== 'undefined' && syncStatus.state === 'syncing') {
+        return false;
+      }
+
+      const tab = typeof activeTab !== 'undefined' ? activeTab : 'beranda';
+
+      // 1. Di Beranda -> tarik semua data sesuai hak akses & wilayah akun
+      if (tab === 'beranda') {
+        if (typeof loadDataByUserRole === 'function') {
+          return await loadDataByUserRole(currentUser, true);
+        }
+        return await loadFromGasBackend(true);
+      }
+
+      // 2. Di PBB Desa -> tarik data PBB saja
+      if (tab === 'pbb_desa') {
+        if (typeof pbbQuickSyncIfNeeded === 'function') {
+          updateSyncStatus('syncing', 'Menyinkronkan data PBB...');
+          const ok = await pbbQuickSyncIfNeeded(true);
+          updateSyncStatus(ok ? 'online' : 'offline', ok ? 'Data PBB tersinkron' : 'Gagal sinkron PBB');
+          if (typeof showToast === 'function') {
+            showToast(ok ? 'Data PBB berhasil disinkronkan!' : 'Gagal menyinkronkan data PBB.', ok ? 'success' : 'warning');
+          }
+          return ok;
+        }
+      }
+
+      // 3. Di Master Penduduk / Input Penduduk -> tarik data penduduk sesuai wilayah akun
+      if (tab === 'master_penduduk' || tab === 'input_penduduk') {
+        return await loadFromGasBackend(true);
+      }
+
+      // 4. Di Persuratan / Register Arsip -> tarik tab surat yang sedang aktif
+      if (tab === 'persuratan' && typeof syncArsipPersuratanDariSheet === 'function') {
+        return await syncArsipPersuratanDariSheet(true);
+      }
+      if (tab === 'register_arsip' && typeof syncActiveRegisterFromSheet === 'function') {
+        return await syncActiveRegisterFromSheet(true);
+      }
+
+      // 5. Menu lainnya (Permohonan RT/RW, Verifikasi, Struktur, dll.) -> Quick Sync ringan + cek hak akses terbaru
+      return await quickSyncFromGasBackend(true);
     }
 
     function renderHeaderSyncBtnInner() {

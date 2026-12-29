@@ -358,7 +358,40 @@
       }
     }
 
-    async function hapusPermohonanItem(id) {
+    function konfirmasiHapusPermohonanModal(pesan, onConfirm) {
+      window.__onConfirmHapusPermohonan = onConfirm;
+      const html = `
+        <div class="p-5 space-y-4">
+          <div class="flex items-start gap-3">
+            <div class="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+              <i class="fa-solid fa-triangle-exclamation"></i>
+            </div>
+            <div>
+              <h3 class="text-sm font-extrabold text-slate-900">Konfirmasi Hapus Data</h3>
+              <p class="text-xs text-slate-600 mt-1">${escapeHtml(pesan)}</p>
+            </div>
+          </div>
+          <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
+            <button type="button" onclick="closeGlobalModal()"
+              class="px-4 py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-50">
+              Batal
+            </button>
+            <button type="button" onclick="closeGlobalModal(); if(typeof window.__onConfirmHapusPermohonan==='function'){ window.__onConfirmHapusPermohonan(); window.__onConfirmHapusPermohonan=null; }"
+              class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold">
+              Ya, Hapus
+            </button>
+          </div>
+        </div>
+      `;
+      openGlobalModal(html);
+    }
+
+    function canUserHapusPermohonan() {
+      if (!currentUser) return false;
+      return currentUser.role === 'admin_lengkap' || Boolean(currentUser.canDeletePermohonan);
+    }
+
+    function hapusPermohonanItem(id) {
       if (!canUserHapusPermohonan()) {
         if (typeof showToast === 'function') {
           showToast('Anda tidak memiliki hak menghapus data permohonan.', 'error');
@@ -366,23 +399,24 @@
         return;
       }
       if (!Array.isArray(appData?.permohonanSurat)) return;
-      if (!confirm('Yakin ingin menghapus data permohonan ini?')) return;
 
-      appData.permohonanSurat = appData.permohonanSurat.filter(p => String(p.id) !== String(id));
+      konfirmasiHapusPermohonanModal('Yakin ingin menghapus data permohonan ini? Tindakan tidak dapat dibatalkan.', async () => {
+        appData.permohonanSurat = appData.permohonanSurat.filter(p => String(p.id) !== String(id));
 
-      if (typeof saveLocalCache === 'function') saveLocalCache();
-      if (typeof renderApp === 'function') renderApp();
+        if (typeof saveLocalCache === 'function') saveLocalCache();
+        if (typeof renderApp === 'function') renderApp();
 
-      if (typeof sendToGasBackend === 'function') {
-        await sendToGasBackend({
-          action: 'deletePermohonan',
-          sheetName: 'APP_PERMOHONAN',
-          id
-        });
-      }
-      if (typeof showToast === 'function') {
-        showToast('Data permohonan berhasil dihapus.', 'success');
-      }
+        if (typeof sendToGasBackend === 'function') {
+          await sendToGasBackend({
+            action: 'deletePermohonan',
+            sheetName: 'APP_PERMOHONAN',
+            id
+          });
+        }
+        if (typeof showToast === 'function') {
+          showToast('Data permohonan berhasil dihapus.', 'success');
+        }
+      });
     }
 
     function normalisasiTanggalIsoPermohonan(val) {
@@ -424,8 +458,13 @@
       });
     }
 
+    function canUserExportPermohonan() {
+      if (!currentUser) return false;
+      return currentUser.role === 'admin_lengkap' || Boolean(currentUser.canExportPermohonan);
+    }
+
     function exportPermohonanKeExcel() {
-      if (typeof canUserHapusPermohonan === 'function' && !canUserHapusPermohonan()) {
+      if (!canUserExportPermohonan()) {
         if (typeof showToast === 'function') {
           showToast('Anda tidak memiliki hak akses untuk export data permohonan.', 'error');
         }
@@ -487,7 +526,7 @@
 
     function konfirmasiExportPermohonanPeriode(e) {
       e.preventDefault();
-      if (typeof canUserHapusPermohonan === 'function' && !canUserHapusPermohonan()) {
+      if (!canUserExportPermohonan()) {
         if (typeof showToast === 'function') {
           showToast('Anda tidak memiliki hak akses untuk export data permohonan.', 'error');
         }
@@ -779,6 +818,7 @@
       const bisaAjukanPengantar = typeof canUserAjukanPengantar === 'function' ? canUserAjukanPengantar() : true;
       const bisaKirimInfoRtRw = typeof canUserKirimInfoRtRw === 'function' ? canUserKirimInfoRtRw() : true;
       const bisaHapus = typeof canUserHapusPermohonan === 'function' ? canUserHapusPermohonan() : false;
+      const bisaExport = typeof canUserExportPermohonan === 'function' ? canUserExportPermohonan() : false;
       const list = filterByUserScope(appData.permohonanSurat);
       const infoList = filterByUserScope(appData.permohonanKeRtRw);
       const wilayahList = Array.isArray(appData?.wilayah) ? appData.wilayah : [];
@@ -840,16 +880,20 @@
               <h1 class="text-xl font-extrabold text-slate-900">Permohonan Pengantar RT/RW & Instruksi Wilayah</h1>
               <p class="text-xs text-slate-500">Alur pelayanan berjenjang RT/RW ke Kantor Desa (<strong>APP_PERMOHONAN</strong> & <strong>APP_PERMOHONAN_RTRW</strong>).</p>
             </div>
-            ${bisaHapus ? `
+            ${(bisaExport || bisaHapus) ? `
               <div class="flex flex-wrap items-center gap-2 text-xs">
-                <button type="button" onclick="exportPermohonanKeExcel()"
-                  class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold inline-flex items-center gap-1.5">
-                  <i class="fa-solid fa-file-excel"></i> Export Excel
-                </button>
-                <button type="button" onclick="bukaModalHapusPermohonanPeriode()"
-                  class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 font-bold inline-flex items-center gap-1.5 transition">
-                  <i class="fa-solid fa-calendar-xmark"></i> Hapus Periode
-                </button>
+                ${bisaExport ? `
+                  <button type="button" onclick="exportPermohonanKeExcel()"
+                    class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold inline-flex items-center gap-1.5">
+                    <i class="fa-solid fa-file-excel"></i> Export Excel
+                  </button>
+                ` : ''}
+                ${bisaHapus ? `
+                  <button type="button" onclick="bukaModalHapusPermohonanPeriode()"
+                    class="px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white border border-rose-200 font-bold inline-flex items-center gap-1.5 transition">
+                    <i class="fa-solid fa-calendar-xmark"></i> Hapus Periode
+                  </button>
+                ` : ''}
               </div>
             ` : ''}
             </div>
@@ -1861,31 +1905,32 @@
       showToast('Respon tindak lanjut wilayah berhasil disimpan & disinkronkan!', 'success');
     }
 
-    async function deletePermohonanSurat(id) {
+    function deletePermohonanSurat(id) {
       if (typeof canUserHapusPermohonan === 'function' && !canUserHapusPermohonan()) {
         if (typeof showToast === 'function') {
           showToast('Anda tidak memiliki hak menghapus data permohonan surat.', 'error');
         }
         return;
       }
-            if (!confirm('Apakah Anda yakin ingin menghapus data permohonan surat ini?')) return;
-      appData.permohonanSurat = (appData.permohonanSurat || []).filter(p => String(p.id) !== String(id));
-      if (typeof saveLocalCache === 'function') saveLocalCache();
-      renderApp();
-      if (typeof sendToGasBackend === 'function') {
-        await sendToGasBackend({
-          action: 'fullSync',
-          tabs: { APP_PERMOHONAN: appData.permohonanSurat }
-        });
-      } else if (typeof syncAppStateTabs === 'function') {
-        await syncAppStateTabs({ APP_PERMOHONAN: appData.permohonanSurat });
-      }
-      if (typeof showToast === 'function') {
-        showToast('Data permohonan surat berhasil dihapus & disinkronkan!', 'info');
-      }
+      konfirmasiHapusPermohonanModal('Hapus permohonan surat ini secara permanen?', async () => {
+        appData.permohonanSurat = (appData.permohonanSurat || []).filter(p => String(p.id) !== String(id));
+        if (typeof saveLocalCache === 'function') saveLocalCache();
+        renderApp();
+        if (typeof sendToGasBackend === 'function') {
+          await sendToGasBackend({
+            action: 'fullSync',
+            tabs: { APP_PERMOHONAN: appData.permohonanSurat }
+          });
+        } else if (typeof syncAppStateTabs === 'function') {
+          await syncAppStateTabs({ APP_PERMOHONAN: appData.permohonanSurat });
+        }
+        if (typeof showToast === 'function') {
+          showToast('Data permohonan surat berhasil dihapus & disinkronkan!', 'info');
+        }
+      });  
     }
 
-    async function deleteInfoRtRw(id) {
+    function deleteInfoRtRw(id) {
       if (typeof canUserHapusPermohonan === 'function' && !canUserHapusPermohonan()) {
         if (typeof showToast === 'function') {
           showToast('Anda tidak memiliki hak menghapus riwayat instruksi/permohonan ke RT/RW.', 'error');
@@ -1893,31 +1938,32 @@
         return;
       }
       if (!id) return;
-      if (!confirm('Apakah Anda yakin ingin menghapus riwayat instruksi/permohonan ke RT/RW ini?')) return;
+      konfirmasiHapusPermohonanModal('Hapus info / instruksi ke RT/RW ini secara permanen?', async () => {
 
-      const targetId = String(id);
-      appData.permohonanKeRtRw = (appData.permohonanKeRtRw || []).filter(x => {
-        const itemId = String(x?.id ?? x?.ID ?? x?.idInstruksi ?? x?.['ID INSTRUKSI'] ?? '');
-        return itemId !== targetId;
-      });
-
-      if (typeof saveLocalCache === 'function') {
-        try { saveLocalCache(); } catch (err) { console.error(err); }
-      }
-      if (typeof renderApp === 'function') {
-        renderApp();
-      }
-      if (typeof sendToGasBackend === 'function') {
-        await sendToGasBackend({
-          action: 'fullSync',
-          tabs: { APP_PERMOHONAN_RTRW: appData.permohonanKeRtRw }
+        const targetId = String(id);
+        appData.permohonanKeRtRw = (appData.permohonanKeRtRw || []).filter(x => {
+          const itemId = String(x?.id ?? x?.ID ?? x?.idInstruksi ?? x?.['ID INSTRUKSI'] ?? '');
+          return itemId !== targetId;
         });
-      } else if (typeof syncAppStateTabs === 'function') {
-        await syncAppStateTabs({ APP_PERMOHONAN_RTRW: appData.permohonanKeRtRw });
-      }
-      if (typeof showToast === 'function') {
-        showToast('Riwayat instruksi RT/RW berhasil dihapus & disinkronkan!', 'info');
-      }
+
+        if (typeof saveLocalCache === 'function') {
+          try { saveLocalCache(); } catch (err) { console.error(err); }
+        }
+        if (typeof renderApp === 'function') {
+          renderApp();
+        }
+        if (typeof sendToGasBackend === 'function') {
+          await sendToGasBackend({
+            action: 'fullSync',
+            tabs: { APP_PERMOHONAN_RTRW: appData.permohonanKeRtRw }
+          });
+        } else if (typeof syncAppStateTabs === 'function') {
+          await syncAppStateTabs({ APP_PERMOHONAN_RTRW: appData.permohonanKeRtRw });
+        }
+        if (typeof showToast === 'function') {
+          showToast('Riwayat instruksi RT/RW berhasil dihapus & disinkronkan!', 'info');
+        }
+      });  
     }
 
     window.deleteInfoRtRw = deleteInfoRtRw;

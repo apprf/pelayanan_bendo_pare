@@ -196,7 +196,11 @@
       activeTab = (found.allowedMenus && found.allowedMenus.length) ? found.allowedMenus[0] : 'beranda';
       startAutoSyncScheduler();
       if (appData.config.modeAplikasi === 'REAL') {
-        loadFromGasBackend(false);
+        if (typeof loadDataByUserRole === 'function') {
+          loadDataByUserRole(found);
+        } else {
+          loadFromGasBackend(false);
+        }
       }
       showToast(`Selamat datang kembali, ${found.nama}! (Sinkron otomatis aktif tiap 10 menit)`, 'success');
       renderApp();
@@ -318,7 +322,7 @@
             <button
               type="button"
               id="headerManualSyncBtn"
-              onclick="if (!syncStatus || syncStatus.state !== 'syncing') { if (typeof loadFromGasBackend === 'function') loadFromGasBackend(true); }"
+              onclick="if (!syncStatus || syncStatus.state !== 'syncing') { if (typeof manualSyncCurrentMenu === 'function') manualSyncCurrentMenu(); }"
               class="w-9 h-9 rounded-xl border flex items-center justify-center transition shrink-0 ${
                 (syncStatus && syncStatus.state === 'syncing')
                   ? 'bg-sky-50 text-sky-700 border-sky-200 cursor-wait'
@@ -326,7 +330,7 @@
                       ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
                       : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100')
               }"
-              title="${(syncStatus && syncStatus.state === 'syncing') ? 'Sedang menyinkronkan...' : 'Sinkronisasi manual sekarang'}"
+              title="${(syncStatus && syncStatus.state === 'syncing') ? 'Sedang menyinkronkan...' : 'Sinkronisasi manual sesuai menu aktif'}"
               ${(syncStatus && syncStatus.state === 'syncing') ? 'disabled' : ''}
             >
               <i class="fa-solid fa-rotate text-sm ${(syncStatus && syncStatus.state === 'syncing') ? 'fa-spin' : ''}"></i>
@@ -517,8 +521,15 @@
         renderApp();
         hydrateCacheDariIndexedDb();
 
-        // Tarik data terbaru dari Google Sheets di latar belakang
-        if (typeof loadFromGasBackend === 'function') {
+        // Jika belum login -> hanya muat APP_CONFIG & APP_USERS (Bootstrap Auth ringan)
+        // Jika sesi login dipulihkan -> muat data sesuai hak akses akun
+        if (!currentUser) {
+          if (typeof loadBootstrapAuth === 'function') {
+            loadBootstrapAuth(false);
+          }
+        } else if (typeof loadDataByUserRole === 'function') {
+          loadDataByUserRole(currentUser);
+        } else if (typeof loadFromGasBackend === 'function') {
           const maybePromise = loadFromGasBackend(false);
           if (maybePromise && typeof maybePromise.then === 'function') {
             maybePromise.then(() => {
@@ -533,3 +544,4 @@
         console.error('Gagal menginisialisasi aplikasi SIMDESA:', err);
       }
     });
+
