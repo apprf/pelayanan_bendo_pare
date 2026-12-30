@@ -1572,9 +1572,68 @@
         return await syncActiveRegisterFromSheet(true);
       }
 
+      // 4b. Di Layanan Posyandu -> tarik data Posyandu saja sesuai allowedPosyandu akun
+      if (tab === 'posyandu' && typeof loadPosyanduData === 'function') {
+        return await loadPosyanduData(true);
+      }
+
       // 5. Menu lainnya (Permohonan RT/RW, Verifikasi, Struktur, dll.) -> Quick Sync ringan + cek hak akses terbaru
       return await quickSyncFromGasBackend(true);
     }
+
+    async function loadPosyanduData(showFeedback = false) {
+      const baseUrl = (typeof getGasEndpointUrl === 'function' && getGasEndpointUrl())
+        || (typeof appData !== 'undefined' && appData?.config?.gasWebAppUrl)
+        || (typeof GAS_WEBAPP_URL !== 'undefined' ? GAS_WEBAPP_URL : '');
+
+      if (!baseUrl) {
+        if (showFeedback && typeof showToast === 'function') {
+          showToast('URL Web App GAS belum dikonfigurasi.', 'warning');
+        }
+        return false;
+      }
+
+      if (showFeedback && typeof updateSyncStatus === 'function') {
+        updateSyncStatus('syncing', 'Menyinkronkan data Posyandu...');
+      }
+      try {
+        const uname = encodeURIComponent(String(currentUser?.username || '').trim());
+        const sep = baseUrl.includes('?') ? '&' : '?';
+        const url = `${baseUrl}${sep}action=posyandu_get_all&username=${uname}&_t=${Date.now()}`;
+        const resp = await fetch(url);
+        const text = await resp.text();
+        let json = null;
+        try {
+          json = JSON.parse(text);
+        } catch (parseErr) {
+          console.warn('Respons Posyandu bukan JSON:', text.slice(0, 200));
+        }
+
+        if (json && json.status === 'success' && json.data) {
+          if (typeof appData !== 'undefined') {
+            appData.posyandu = json.data;
+          }
+          if (typeof saveLocalCache === 'function') saveLocalCache();
+          if (typeof renderApp === 'function') renderApp();
+          if (showFeedback) {
+            if (typeof updateSyncStatus === 'function') updateSyncStatus('online', 'Data Posyandu tersinkron');
+            if (typeof showToast === 'function') showToast('Data Layanan Posyandu berhasil disinkronkan!', 'success');
+          }
+          return true;
+        }
+        if (showFeedback && typeof showToast === 'function') {
+          showToast((json && json.message) || 'Gagal membaca data Posyandu dari server.', 'warning');
+        }
+      } catch (err) {
+        console.error('Gagal memuat data Posyandu:', err);
+        if (showFeedback) {
+          if (typeof updateSyncStatus === 'function') updateSyncStatus('offline', 'Gagal sinkron Posyandu');
+          if (typeof showToast === 'function') showToast('Gagal menyinkronkan data Posyandu: ' + (err.message || err), 'warning');
+        }
+      }
+      return false;
+    }
+    window.loadPosyanduData = loadPosyanduData;
 
     function renderHeaderSyncBtnInner() {
       const isDemo = appData?.config?.modeAplikasi === 'DEMO';

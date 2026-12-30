@@ -202,7 +202,7 @@
                   </div>
                   <div class="min-w-0">
                     <div class="text-[10px] font-bold uppercase text-slate-400">JK & Usia</div>
-                    <div class="font-semibold ${jkNorm === 'LAKI-LAKI' ? 'text-sky-700' : 'text-rose-700'}">${jkLabel} â€¢ ${umur} Thn</div>
+                    <div class="font-semibold ${jkNorm === 'LAKI-LAKI' ? 'text-sky-700' : 'text-rose-700'}">${jkLabel} • ${umur} Thn</div>
                     <div class="text-[10px] text-slate-500 truncate">${escapeHtml(r['TEMPAT LAHIR'] || '-')}, ${escapeHtml(r['TANGGAL LAHIR'] || '-')}</div>
                   </div>
                   <div class="min-w-0">

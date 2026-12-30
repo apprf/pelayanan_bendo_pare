@@ -1413,6 +1413,72 @@
             </div>
           </div>
           
+          <!-- 2g. Hak Akses Sub-Modul Layanan Posyandu -->
+          <div id="subHakPosyandu" class="${(u.allowedMenus || []).includes('posyandu') ? '' : 'hidden'} p-4 rounded-2xl bg-rose-50/70 border border-rose-200 space-y-3">
+            <div>
+              <div class="text-xs font-extrabold text-rose-900">2g. Hak Akses Sub-Modul Layanan Posyandu</div>
+              <div class="text-[11px] text-rose-700">Atur Posyandu yang boleh diakses, mode hak akses, dan sub-menu yang tampil.</div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs font-semibold text-slate-700">
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Posyandu yang Diizinkan</label>
+                <input type="text" id="usrAllowedPosyandu" value="${escapeHtml(Array.isArray(u.allowedPosyandu) ? u.allowedPosyandu.join(', ') : (u.allowedPosyandu || 'ALL'))}"
+                  placeholder="ALL atau POS_MAWAR, POS_MELATI"
+                  class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold" />
+                <div class="text-[10px] text-slate-500 mt-1">Isi <strong>ALL</strong> untuk semua Posyandu, atau pisahkan ID_POS dengan koma.</div>
+              </div>
+              <div>
+                <label class="block text-[11px] font-bold text-slate-700 mb-1">Mode Akses Posyandu</label>
+                <select id="usrPosyanduMode" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-semibold">
+                  <option value="INPUT" ${(u.posyanduMode || 'INPUT') === 'INPUT' ? 'selected' : ''}>INPUT (Bisa Lihat, Tambah, Edit, Hapus & Arsip)</option>
+                  <option value="VIEW" ${u.posyanduMode === 'VIEW' ? 'selected' : ''}>VIEW (Hanya Lihat, Filter & Cetak Laporan)</option>
+                </select>
+              </div>
+            </div>
+            <div class="pt-2 border-t border-rose-200/70">
+              <div class="text-[11px] font-bold text-rose-900 mb-2">Sub-Menu Posyandu yang Diizinkan:</div>
+              <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs font-semibold text-slate-700">
+                ${[
+                  { id: 'ringkasan', label: 'Ringkasan & Pantau' },
+                  { id: 'bumil', label: '1. Bumil/Nifas/Busui' },
+                  { id: 'balita', label: '2. Bayi & Balita' },
+                  { id: 'remaja', label: '3. Sekolah & Remaja' },
+                  { id: 'produktif', label: '4. Usia Produktif' },
+                  { id: 'lansia', label: '5. Lansia' },
+                  { id: 'skrining', label: '6. Deteksi Dini & TBC' },
+                  { id: 'laporan', label: 'Laporan & Cetak' },
+                  { id: 'master', label: 'Jadwal & Master' }
+                ].map(st => {
+                  const arrSub = Array.isArray(u.allowedPosyanduSubtabs)
+                    ? u.allowedPosyanduSubtabs
+                    : ['ringkasan', 'bumil', 'balita', 'remaja', 'produktif', 'lansia', 'skrining', 'laporan', 'master'];
+                  const checked = arrSub.includes(st.id) ? 'checked' : '';
+                  return `<label class="inline-flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" name="usrAllowedPosyanduSubtabs" value="${st.id}" ${checked} class="w-4 h-4 rounded text-rose-600" />
+                    <span>${st.label}</span>
+                  </label>`;
+                }).join('')}
+              </div>
+            </div>
+            <div class="pt-2 border-t border-rose-200/70">
+              <div class="text-[11px] font-bold text-rose-900 mb-2">Hak Aksi Khusus Posyandu:</div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs font-semibold text-slate-700">
+                <label class="inline-flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" id="usrCanEditPosyandu" ${u.canEditPosyandu !== false ? 'checked' : ''} class="w-4 h-4 rounded text-rose-600" />
+                  <span>Edit Data Posyandu</span>
+                </label>
+                <label class="inline-flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" id="usrCanDeletePosyandu" ${u.canDeletePosyandu !== false ? 'checked' : ''} class="w-4 h-4 rounded text-rose-600" />
+                  <span>Hapus Data Posyandu</span>
+                </label>
+                <label class="inline-flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" id="usrCanImportPosyandu" ${u.canImportPosyandu !== false ? 'checked' : ''} class="w-4 h-4 rounded text-rose-600" />
+                  <span>Tarik / Import dari Database</span>
+                </label>
+              </div>
+            </div>
+          </div>
+          
           <!-- 3, 4, 5 & 6. Hak Khusus Verifikasi, Pengumuman, Struktur & Ekspor Laporan -->
           <div id="subHakKhususWrap" class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
             <label id="subHakVerify" class="${(u.allowedMenus || []).includes('verifikasi_penduduk') ? '' : 'hidden'} flex items-center gap-2.5 text-xs font-bold text-slate-800 cursor-pointer">
@@ -1451,6 +1517,7 @@
         pbb_desa: 'subHakPbb',
         persuratan: 'subHakPersuratan',
         master_penduduk: 'subHakMasterPenduduk',
+        posyandu: 'subHakPosyandu',
         permohonan_rtrw: 'subHakPermohonan',
         verifikasi_penduduk: 'subHakVerify',
         beranda: 'subHakPengumuman',
@@ -1547,6 +1614,14 @@
         canExportImportPenduduk: role === 'admin_lengkap' ? true : Boolean(document.getElementById('usrCanExportImportPenduduk')?.checked),
         canEditPendudukMaster: role === 'admin_lengkap' ? true : Boolean(document.getElementById('usrCanEditPendudukMaster')?.checked),
         canPisahKkMaster: role === 'admin_lengkap' ? true : Boolean(document.getElementById('usrCanPisahKkMaster')?.checked),
+        allowedPosyandu: role === 'admin_lengkap' ? 'ALL' : ((document.getElementById('usrAllowedPosyandu')?.value || 'ALL').trim().toUpperCase() || 'ALL'),
+        posyanduMode: role === 'admin_lengkap' ? 'INPUT' : (document.getElementById('usrPosyanduMode')?.value || 'INPUT'),
+        allowedPosyanduSubtabs: role === 'admin_lengkap'
+          ? ['ringkasan', 'bumil', 'balita', 'remaja', 'produktif', 'lansia', 'skrining', 'laporan', 'master']
+          : Array.from(document.querySelectorAll('input[name="usrAllowedPosyanduSubtabs"]:checked')).map(el => el.value),
+                canEditPosyandu: role === 'admin_lengkap' ? true : Boolean(document.getElementById('usrCanEditPosyandu')?.checked),
+        canDeletePosyandu: role === 'admin_lengkap' ? true : Boolean(document.getElementById('usrCanDeletePosyandu')?.checked),
+        canImportPosyandu: role === 'admin_lengkap' ? true : Boolean(document.getElementById('usrCanImportPosyandu')?.checked),
         canAjukanPengantar: Boolean(document.getElementById('usrCanAjukanPengantar')?.checked),
         canKirimInfoRtRw: Boolean(document.getElementById('usrCanKirimInfoRtRw')?.checked),
         foto: nik ? `FOTO_INDIVIDU/${nik}.jpg` : ''

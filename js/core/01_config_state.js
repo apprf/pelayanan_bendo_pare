@@ -203,6 +203,7 @@
       { id: 'register_arsip', label: 'Register Surat & Arsip', icon: 'fa-book-bookmark' },
       { id: 'permohonan_rtrw', label: 'Permohonan RT/RW', icon: 'fa-envelope-open-text' },
       { id: 'pbb_desa', label: 'PBB Desa', icon: 'fa-file-invoice-dollar' },
+      { id: 'posyandu', label: 'Layanan Posyandu', icon: 'fa-heart-pulse' },
       { id: 'struktur_desa', label: 'Struktur Desa', icon: 'fa-sitemap' },
       { id: 'profil_saya', label: 'Profil Saya', icon: 'fa-id-badge' },
       { id: 'pengaturan', label: 'Pengaturan Desa', icon: 'fa-sliders' }

@@ -119,21 +119,12 @@
       const olehLabel = getLabelPelakuDanJabatan(currentUser);
       const labelTarget = labelRiwayat || statusBaru;
 
-      if (statusBaru === 'Siap Cetak di Desa' && sudahTercatatRiwayatStatus(item, 'Siap Cetak di Desa')) {
-        return;
-      }
-      if (statusBaru === 'Selesai / Terbit' && sudahTercatatRiwayatStatus(item, 'Selesai / Terbit')) {
-        return;
-      }
+      const isSelesai = sudahTercatatRiwayatStatus(item, 'Selesai / Terbit');
+      const isDiproses = sudahTercatatRiwayatStatus(item, 'Diproses ke Surat');
+      const isSiapCetak = sudahTercatatRiwayatStatus(item, 'Siap Cetak di Desa');
 
-      // Jika langsung Selesai / Terbit padahal Siap Cetak di Desa belum tercatat, sisipkan dulu sebelum Selesai / Terbit
-      if (statusBaru === 'Selesai / Terbit' && !sudahTercatatRiwayatStatus(item, 'Siap Cetak di Desa')) {
-        riwayat.push({
-          status: 'Siap Cetak di Desa',
-          waktu: nowStr,
-          oleh: olehLabel
-        });
-      }
+      if (statusBaru === 'Siap Cetak di Desa' && (isSiapCetak || isDiproses || isSelesai)) return;
+      if (statusBaru === 'Selesai / Terbit' && isSelesai) return;
 
       riwayat.push({
         status: labelTarget,
@@ -157,7 +148,7 @@
       if (typeof showToast === 'function') {
         showToast(`Status permohonan diperbarui menjadi "${statusBaru}".`, 'success');
       }
-    }    
+    }
     
     function getWaktuRiwayatRealtime() {
       const d = new Date();
@@ -434,6 +425,14 @@
         return `${y}-${m}-${d}`;
       }
       return '';
+    }
+
+    function getNamaPemohonPermohonan_(p) {
+      return String(p?.namaPemohon || p?.pemohon || '-').trim();
+    }
+
+    function getNikPemohonPermohonan_(p) {
+      return String(p?.nikPemohon || p?.nik || '-').trim();
     }
 
     function getFilteredPermohonanSuratList() {
@@ -896,7 +895,6 @@
                 ` : ''}
               </div>
             ` : ''}
-            </div>
             <div class="flex flex-wrap gap-2">
               <button type="button" onclick="uiState.rtrwSubTab='daftar'; renderApp();"
                 class="px-4 py-2 rounded-xl text-xs font-bold ${uiState.rtrwSubTab === 'daftar' ? 'bg-emerald-600 text-white shadow' : 'bg-slate-100 text-slate-700'}">
@@ -964,9 +962,11 @@
                     <select onchange="uiState.permohonanFilterStatus = this.value; uiState.permohonanPage = 1; renderApp();"
                       class="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white text-slate-700">
                       <option value="SEMUA" ${fStatus === 'SEMUA' ? 'selected' : ''}>Semua Status</option>
-                      <option value="Menunggu Verifikasi RT/RW" ${fStatus === 'Menunggu Verifikasi RT/RW' ? 'selected' : ''}>Menunggu Verifikasi RT/RW</option>
-                      <option value="Disetujui RW/Kasun" ${fStatus === 'Disetujui RW/Kasun' ? 'selected' : ''}>Disetujui RW/Kasun</option>
+                      <option value="Diajukan" ${fStatus === 'Diajukan' ? 'selected' : ''}>Diajukan</option>
+                      <option value="Menunggu Verifikasi" ${fStatus === 'Menunggu Verifikasi' ? 'selected' : ''}>Menunggu Verifikasi</option>
+                      <option value="Mengetahui" ${fStatus === 'Mengetahui' ? 'selected' : ''}>Mengetahui</option>
                       <option value="Siap Cetak di Desa" ${fStatus === 'Siap Cetak di Desa' ? 'selected' : ''}>Siap Cetak di Desa</option>
+                      <option value="Diproses ke Surat" ${fStatus === 'Diproses ke Surat' ? 'selected' : ''}>Diproses ke Surat</option>
                       <option value="Selesai / Terbit" ${fStatus === 'Selesai / Terbit' ? 'selected' : ''}>Selesai / Terbit</option>
                     </select>
 
@@ -1056,39 +1056,27 @@
                                     ) : ''}
 
                                     ${jenjang === 'pelayanan' ? (() => {
-                                      const sudahSiapCetak = sudahTercatatRiwayatStatus(p, 'Siap Cetak di Desa');
-                                      const sudahSelesai = sudahTercatatRiwayatStatus(p, 'Selesai / Terbit');
+                                      const isSiapCetak = sudahTercatatRiwayatStatus(p, 'Siap Cetak di Desa');
+                                      const isDiproses = sudahTercatatRiwayatStatus(p, 'Diproses ke Surat');
+                                      const isSelesai = sudahTercatatRiwayatStatus(p, 'Selesai / Terbit');
+
+                                      const disableSiapCetak = isSiapCetak || isDiproses || isSelesai;
+                                      const disableProses = isDiproses || isSelesai;
+                                      const disableSelesai = isSelesai;
 
                                       return `
-                                        ${sudahSiapCetak
-                                          ? `<button type="button" disabled
-                                              class="px-2.5 py-1.5 rounded-lg bg-slate-200 text-slate-500 text-[11px] font-bold cursor-not-allowed">
-                                              Siap Cetak
-                                            </button>`
-                                          : `<button type="button"
-                                              onclick="ubahStatusPermohonanJenjang('${escapeHtml(p.id)}', 'Siap Cetak di Desa', 'Siap Cetak di Desa')"
-                                              class="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold">
-                                              Siap Cetak
-                                            </button>`
+                                        ${disableSiapCetak
+                                          ? `<button type="button" disabled class="px-2.5 py-1.5 rounded-lg bg-slate-200 text-slate-500 text-[11px] font-bold cursor-not-allowed">Siap Cetak</button>`
+                                          : `<button type="button" onclick="ubahStatusPermohonanJenjang('${escapeHtml(p.id)}', 'Siap Cetak di Desa', 'Siap Cetak di Desa')" class="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-bold">Siap Cetak</button>`
                                         }
-
-                                        ${sudahSelesai
-                                          ? `<button type="button" disabled
-                                              class="px-2.5 py-1.5 rounded-lg bg-slate-200 text-slate-500 text-[11px] font-bold cursor-not-allowed">
-                                              Selesai / Terbit
-                                            </button>`
-                                          : `<button type="button"
-                                              onclick="ubahStatusPermohonanJenjang('${escapeHtml(p.id)}', 'Selesai / Terbit', 'Selesai / Terbit')"
-                                              class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold">
-                                              Selesai / Terbit
-                                            </button>`
+                                        ${disableSelesai
+                                          ? `<button type="button" disabled class="px-2.5 py-1.5 rounded-lg bg-slate-200 text-slate-500 text-[11px] font-bold cursor-not-allowed">Selesai / Terbit</button>`
+                                          : `<button type="button" onclick="ubahStatusPermohonanJenjang('${escapeHtml(p.id)}', 'Selesai / Terbit', 'Selesai / Terbit')" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold">Selesai / Terbit</button>`
                                         }
-
-                                        <button type="button"
-                                          onclick="prosesPermohonanKeSurat('${escapeHtml(p.id)}')"
-                                          class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-[11px] font-bold">
-                                          Proses ke Surat
-                                        </button>
+                                        ${disableProses
+                                          ? `<button type="button" disabled class="px-3 py-1.5 rounded-lg bg-slate-200 text-slate-500 text-[11px] font-bold cursor-not-allowed">Proses ke Surat</button>`
+                                          : `<button type="button" onclick="prosesPermohonanKeSurat('${escapeHtml(p.id)}')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-[11px] font-bold">Proses ke Surat</button>`
+                                        }
                                       `;
                                     })() : ''}
 
@@ -1747,6 +1735,9 @@
     function prosesPermohonanKeSurat(permId) {
       const p = appData.permohonanSurat.find(x => x.id === permId);
       if (!p) return;
+      if (sudahTercatatRiwayatStatus(p, 'Diproses ke Surat') || sudahTercatatRiwayatStatus(p, 'Selesai / Terbit')) {
+        return;
+      }
 
       const nowStr = getWaktuRiwayatRealtime();
       const olehLabel = getLabelPelakuDanJabatan(currentUser);
@@ -1756,6 +1747,7 @@
         waktu: nowStr,
         oleh: olehLabel
       });
+      p.status = 'Diproses ke Surat';
       p.riwayatStatus = riwayat;
       if (typeof saveLocalCache === 'function') saveLocalCache();
       if (typeof sendToGasBackend === 'function') {
@@ -1770,8 +1762,8 @@
       uiState.suratDraft = {
         ...uiState.suratDraft,
         templateId: tpl ? tpl.id : '',
-        pemohonNik: p.nikPemohon || '',
-        pemohonNamaManual: p.namaPemohon || '',
+        pemohonNik: getNikPemohonPermohonan_(p),
+        pemohonNamaManual: getNamaPemohonPermohonan_(p),
         nomorSurat: generateNomorSuratOtomatis(tpl),
         keperluan: p.keperluan || '',
         permohonanId: p.id
@@ -1912,22 +1904,32 @@
         }
         return;
       }
-      konfirmasiHapusPermohonanModal('Hapus permohonan surat ini secara permanen?', async () => {
-        appData.permohonanSurat = (appData.permohonanSurat || []).filter(p => String(p.id) !== String(id));
-        if (typeof saveLocalCache === 'function') saveLocalCache();
-        renderApp();
-        if (typeof sendToGasBackend === 'function') {
-          await sendToGasBackend({
-            action: 'fullSync',
-            tabs: { APP_PERMOHONAN: appData.permohonanSurat }
-          });
-        } else if (typeof syncAppStateTabs === 'function') {
-          await syncAppStateTabs({ APP_PERMOHONAN: appData.permohonanSurat });
+      konfirmasiHapusPermohonanModal(
+        `Hapus ${cocok.length} data permohonan pada periode ${tglMulai} s.d. ${tglSelesai}?`,
+        async () => {
+          const idTerhapus = new Set(cocok.map(p => String(p.id)));
+          appData.permohonanSurat = semua.filter(p => !idTerhapus.has(String(p.id)));
+
+          if (typeof saveLocalCache === 'function') saveLocalCache();
+          if (typeof renderApp === 'function') renderApp();
+
+          if (typeof sendToGasBackend === 'function') {
+            for (const p of cocok) {
+              await sendToGasBackend({
+                action: 'deletePermohonan',
+                sheetName: 'APP_PERMOHONAN',
+                id: p.id
+              }, true);
+            }
+          } else if (typeof syncAppStateTabs === 'function') {
+            await syncAppStateTabs({ APP_PERMOHONAN: appData.permohonanSurat });
+          }
+
+          if (typeof showToast === 'function') {
+            showToast(`${cocok.length} riwayat permohonan (${tglMulai} s.d. ${tglSelesai}) berhasil dihapus.`, 'success');
+          }
         }
-        if (typeof showToast === 'function') {
-          showToast('Data permohonan surat berhasil dihapus & disinkronkan!', 'info');
-        }
-      });  
+      );
     }
 
     function deleteInfoRtRw(id) {
