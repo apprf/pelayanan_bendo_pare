@@ -150,6 +150,8 @@
 
       const ref = members.find(m => String(m['SHDK'] || '').toUpperCase() === 'KEPALA KELUARGA') || members[0];
       const sharedCols = [
+        { key: 'DUSUN', id: 'f_DUSUN' },
+        { key: 'RT/RW', id: 'f_RTRW' },
         { key: 'STATUS KEPEMILIKAN RUMAH', id: 'f_STATUS_RUMAH' },
         { key: 'SUMBER AIR BERSIH', id: 'f_SUMBER_AIR' },
         { key: 'KEPEMILIKAN JAMBAN', id: 'f_JAMBAN' },
@@ -162,7 +164,10 @@
 
       let terisi = 0;
       sharedCols.forEach(({ key, id }) => {
-        const val = ref[key] || (members.find(m => m[key] && String(m[key]).trim() !== '') || {})[key] || '';
+        // Utamakan data dari KEPALA KELUARGA; jika kosong baru fallback ke anggota lain dalam 1 KK
+        const refVal = ref && ref[key] !== undefined && String(ref[key]).trim() !== '' ? String(ref[key]).trim() : '';
+        const fallbackRow = members.find(m => m[key] !== undefined && String(m[key]).trim() !== '');
+        const val = refVal || (fallbackRow ? String(fallbackRow[key]).trim() : '');
         if (val) {
           formDraft55[key] = val;
           const el = document.getElementById(id);
@@ -179,7 +184,7 @@
       }
 
       if (terisi > 0 && typeof showToast === 'function') {
-        showToast(`Data rumah, sanitasi, listrik & GPS otomatis ditarik dari KK ${kk}!`, 'success');
+        showToast(`Data wilayah, rumah, sanitasi, listrik & GPS otomatis ditarik dari KK ${kk} (mengutamakan Kepala Keluarga)!`, 'success');
       }
     }
 
@@ -437,6 +442,19 @@
       showToast(`${files.length} berkas pendukung berhasil diunggah ke Drive!`, 'success');
     }
 
+    function addBantuanItemRow() {
+      const container = document.getElementById('bantuanDynamicContainer');
+      if (!container) return;
+      const row = document.createElement('div');
+      row.className = 'grid grid-cols-1 sm:grid-cols-12 gap-2 bantuan-item-row';
+      row.innerHTML = `
+        <input type="text" list="listJenisBantuanMaster" placeholder="Jenis Bantuan (mis: PKH / BPNT / BLT DD)" class="sm:col-span-6 px-3 py-2 rounded-xl border border-slate-300 text-xs uppercase bantuan-nama" />
+        <input type="text" placeholder="Tahun / Rentang (mis: 2024, 2020-2022, 2023-Sekarang)" class="sm:col-span-5 px-3 py-2 rounded-xl border border-slate-300 text-xs bantuan-tahun" />
+        <button type="button" onclick="this.parentElement.remove()" class="sm:col-span-1 px-2 py-2 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white text-xs font-bold"><i class="fa-solid fa-trash"></i></button>
+      `;
+      container.appendChild(row);
+    }
+
     function addUsahaItemRow() {
       const container = document.getElementById('usahaDynamicContainer');
       if (!container) return;
@@ -451,9 +469,8 @@
     }
 
     function getMergedDatabaseOptions(optionKey, currentVal = '') {
-      const baseOpts = (appData.config && appData.config.customOptions && appData.config.customOptions[optionKey])
-        || DEFAULT_MASTER_OPTIONS[optionKey]
-        || [];
+      // Hanya ambil pilihan tambahan dari user (+ Baru), tanpa DEFAULT_MASTER_OPTIONS bawaan aplikasi
+      const customOpts = (appData.config && appData.config.customOptions && appData.config.customOptions[optionKey]) || [];
       const seen = new Set();
       const result = [];
 
@@ -465,8 +482,6 @@
           result.push(clean);
         }
       };
-
-      baseOpts.forEach(pushUnique);
 
       // Tarik seluruh nilai unik aktual dari database penduduk (aktif, pindah, meninggal)
       const dbCol = OPTION_TO_DB_COLUMN_MAP[optionKey];
@@ -483,8 +498,13 @@
         });
       }
 
+      // Gabungkan pilihan baru yang ditambahkan manual lewat tombol "+ Baru"
+      customOpts.forEach(pushUnique);
+
+      // Pastikan nilai yang sedang diedit tetap tampil di dropdown
       if (currentVal) pushUnique(currentVal);
-      return result;
+
+      return result.sort((a, b) => a.localeCompare(b, 'id'));
     }
 
     function renderSelectWithCustom(id, optionKey, currentVal, requiredAttr = false, extraOnchange = '') {
@@ -653,6 +673,10 @@
       const rtrwOptions = [...new Set(appData.wilayah.flatMap(w => w.rtList))];
       const sameKKMembers = d['KK'] ? appData.pendudukAktif.filter(r => String(r['KK']) === String(d['KK'])) : [];
       const isEditingKkMember = uiState.inputMode === 'individu' && uiState.editingKkMemberIdx !== null;
+
+      const bantuanNames = (d['BANTUAN YANG PERNAH DI DAPAT'] || '').split(';').map(s => s.trim()).filter(Boolean);
+      const bantuanYears = (d['TAHUN'] || '').split(';').map(s => s.trim());
+      if (bantuanNames.length === 0) bantuanNames.push('');
 
       const usahaNames = (d['USAHA/TERNAK/IKAN'] || '').split(';').map(s => s.trim()).filter(Boolean);
       const usahaCaps = (d['KAPASITAS/JUMLAH'] || '').split(';').map(s => s.trim());
@@ -992,20 +1016,46 @@
                     ${renderSelectWithCustom('f_JAMSOSTEK', 'JAMSOSTEK', d['JAMSOSTEK'])}
                   </div>
                   <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1">Bantuan Yang Pernah Didapat</label>
-                    <input id="f_BANTUAN" type="text" value="${escapeHtml(d['BANTUAN YANG PERNAH DI DAPAT'])}" placeholder="PKH / BPNT / BLT / Tidak Ada" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-                  </div>
-                  <div>
-                    <label class="block text-xs font-bold text-slate-700 mb-1">Tahun Bantuan</label>
-                    <input id="f_TAHUN_BANTUAN" type="text" value="${escapeHtml(d['TAHUN'])}" placeholder="2024, 2025" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs" />
-                  </div>
-                  <div>
                     <label class="block text-xs font-bold text-slate-700 mb-1">Pendapatan / Bulan (Rp)</label>
                     <input id="f_PENDAPATAN" type="text" inputmode="numeric" value="${escapeHtml(formatDigitSeparator(d['PENDAPATAN/BULAN']))}" oninput="handleNumericInputMask(this)" placeholder="Contoh: 2.500.000" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono font-semibold" />
                   </div>
                   <div>
                     <label class="block text-xs font-bold text-slate-700 mb-1">Disabilitas</label>
                     ${renderSelectWithCustom('f_DISABILITAS', 'DISABILITAS', d['DISABILITAS'] || 'TIDAK ADA')}
+                  </div>
+                </div>
+
+                <!-- Multi-Item Dinamis Bantuan Yang Pernah Didapat & Tahun Perolehan -->
+                <div class="pt-2">
+                  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
+                    <div>
+                      <label class="text-xs font-bold text-slate-700">Bantuan Yang Pernah Didapat & Tahun Perolehan (Multi-Item)</label>
+                      <p class="text-[11px] text-slate-500">Tahun bisa diisi tunggal (<strong>2024</strong>) atau rentang (<strong>2020-2022</strong> / <strong>2023-Sekarang</strong>).</p>
+                    </div>
+                    <button type="button" onclick="addBantuanItemRow()" class="px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold hover:bg-emerald-600 hover:text-white shrink-0 self-start sm:self-auto">
+                      + Tambah Item Bantuan
+                    </button>
+                  </div>
+                  <datalist id="listJenisBantuanMaster">
+                    <option value="PKH">
+                    <option value="BPNT">
+                    <option value="BLT DD">
+                    <option value="BSU">
+                    <option value="BST">
+                    <option value="PIP">
+                    <option value="KIP">
+                    <option value="RTLH">
+                    <option value="BANSOS PANGAN">
+                    <option value="TIDAK MENDAPAT BANTUAN">
+                  </datalist>
+                  <div id="bantuanDynamicContainer" class="space-y-2">
+                    ${bantuanNames.map((bName, idx) => `
+                      <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 bantuan-item-row">
+                        <input type="text" list="listJenisBantuanMaster" value="${escapeHtml(bName)}" placeholder="Jenis Bantuan (mis: PKH / BPNT / BLT DD)" class="sm:col-span-6 px-3 py-2 rounded-xl border border-slate-300 text-xs uppercase bantuan-nama" />
+                        <input type="text" value="${escapeHtml(bantuanYears[idx] || '')}" placeholder="Tahun / Rentang (mis: 2024, 2020-2022, 2023-Sekarang)" class="sm:col-span-5 px-3 py-2 rounded-xl border border-slate-300 text-xs bantuan-tahun" />
+                        <button type="button" onclick="this.parentElement.remove()" class="sm:col-span-1 px-2 py-2 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white text-xs font-bold"><i class="fa-solid fa-trash"></i></button>
+                      </div>
+                    `).join('')}
                   </div>
                 </div>
 
@@ -1324,8 +1374,30 @@
       if (fAcc) formDraft55['AKURASI_GPS_METER'] = fAcc.value;
     }
 
+    function toDmyDateFormat(val) {
+      const s = String(val || '').trim();
+      if (!s) return '';
+      const mIso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+      if (mIso) {
+        return `${mIso[3]}-${mIso[2]}-${mIso[1]}`;
+      }
+      return s;
+    }
+
     function collectCurrentIndividualFormDraft() {
       syncSharedFieldsToFormDraft();
+      const bantuanRows = Array.from(document.querySelectorAll('.bantuan-item-row'));
+      const bNames = [];
+      const bYears = [];
+      bantuanRows.forEach(row => {
+        const n = row.querySelector('.bantuan-nama')?.value.trim().toUpperCase();
+        const t = row.querySelector('.bantuan-tahun')?.value.trim();
+        if (n) {
+          bNames.push(n);
+          bYears.push(t || (n === 'TIDAK MENDAPAT BANTUAN' ? '0' : '-'));
+        }
+      });
+
       const usahaRows = Array.from(document.querySelectorAll('.usaha-item-row'));
       const uNames = [];
       const uCaps = [];
@@ -1352,11 +1424,11 @@
         'STATUS KEPENDUDUKAN': asalVal,
         'STATUS PENDUDUK': statusVal,
         'STATUS_PENDUDUK': statusVal,
-        'TANGGAL MASUK': document.getElementById('f_TANGGAL_MASUK')?.value || formDraft55['TANGGAL MASUK'] || '',
+        'TANGGAL MASUK': toDmyDateFormat(document.getElementById('f_TANGGAL_MASUK')?.value || formDraft55['TANGGAL MASUK'] || ''),
         'ALAMAT LENGKAP ASAL': document.getElementById('f_ALAMAT_LENGKAP_ASAL')?.value.trim() || formDraft55['ALAMAT LENGKAP ASAL'] || '',
         'CATATAN': document.getElementById('f_CATATAN')?.value.trim() || formDraft55['CATATAN'] || '',
         'TEMPAT LAHIR': (document.getElementById('f_TEMPAT_LAHIR')?.value.trim() || formDraft55['TEMPAT LAHIR'] || '').toUpperCase(),
-        'TANGGAL LAHIR': document.getElementById('f_TANGGAL_LAHIR')?.value || formDraft55['TANGGAL LAHIR'] || '',
+        'TANGGAL LAHIR': toDmyDateFormat(document.getElementById('f_TANGGAL_LAHIR')?.value || formDraft55['TANGGAL LAHIR'] || ''),
         'JENIS KELAMIN': document.getElementById('f_JENIS_KELAMIN')?.value || formDraft55['JENIS KELAMIN'] || 'LAKI-LAKI',
         'AKTA KELAHIRAN': document.getElementById('f_AKTA_KELAHIRAN')?.value || formDraft55['AKTA KELAHIRAN'] || '',
         'NOMOR AKTA': document.getElementById('f_NOMOR_AKTA')?.value.trim() || formDraft55['NOMOR AKTA'] || '',
@@ -1367,7 +1439,7 @@
         'KETERANGAN PEKERJAAN': document.getElementById('f_KETERANGAN_PEKERJAAN')?.value.trim() || formDraft55['KETERANGAN PEKERJAAN'] || '',
         'NO. HP': document.getElementById('f_NO_HP')?.value.trim() || formDraft55['NO. HP'] || '',
         'STATUS PERKAWINAN': document.getElementById('f_STATUS_PERKAWINAN')?.value || formDraft55['STATUS PERKAWINAN'] || '',
-        'TANGGAL PERKAWINAN': document.getElementById('f_TANGGAL_PERKAWINAN')?.value || formDraft55['TANGGAL PERKAWINAN'] || '',
+        'TANGGAL PERKAWINAN': toDmyDateFormat(document.getElementById('f_TANGGAL_PERKAWINAN')?.value || formDraft55['TANGGAL PERKAWINAN'] || ''),
         'TANGGAL CERAI': document.getElementById('f_TANGGAL_CERAI')?.value.trim() || formDraft55['TANGGAL CERAI'] || '',
         'NOMOR AKTA NIKAH/CERAI': document.getElementById('f_NOMOR_AKTA_NIKAH')?.value.trim() || formDraft55['NOMOR AKTA NIKAH/CERAI'] || '',
         'NAMA AYAH': (document.getElementById('f_NAMA_AYAH')?.value.trim() || formDraft55['NAMA AYAH'] || '').toUpperCase(),
@@ -1378,8 +1450,8 @@
         'KEPEMILIKAN KENDARAAN RODA 4/Lebih': document.getElementById('f_RODA4') ? document.getElementById('f_RODA4').value : (formDraft55['KEPEMILIKAN KENDARAAN RODA 4/Lebih'] || ''),
         'JAMINAN KESEHATAN': document.getElementById('f_JAMINAN_KESEHATAN')?.value || formDraft55['JAMINAN KESEHATAN'] || '',
         'JAMSOSTEK': document.getElementById('f_JAMSOSTEK')?.value || formDraft55['JAMSOSTEK'] || '',
-        'BANTUAN YANG PERNAH DI DAPAT': document.getElementById('f_BANTUAN')?.value.trim() || formDraft55['BANTUAN YANG PERNAH DI DAPAT'] || '',
-        'TAHUN': document.getElementById('f_TAHUN_BANTUAN')?.value.trim() || formDraft55['TAHUN'] || '',
+        'BANTUAN YANG PERNAH DI DAPAT': bantuanRows.length ? bNames.join('; ') : (document.getElementById('f_BANTUAN')?.value.trim() || formDraft55['BANTUAN YANG PERNAH DI DAPAT'] || ''),
+        'TAHUN': bantuanRows.length ? bYears.join('; ') : (document.getElementById('f_TAHUN_BANTUAN')?.value.trim() || formDraft55['TAHUN'] || ''),
         'PENDAPATAN/BULAN': document.getElementById('f_PENDAPATAN') ? unformatDigitSeparator(document.getElementById('f_PENDAPATAN').value) : unformatDigitSeparator(formDraft55['PENDAPATAN/BULAN'] || ''),
         'DISABILITAS': document.getElementById('f_DISABILITAS')?.value.trim() || formDraft55['DISABILITAS'] || '',
         'USAHA/TERNAK/IKAN': usahaRows.length ? uNames.join('; ') : (formDraft55['USAHA/TERNAK/IKAN'] || ''),
@@ -1388,7 +1460,7 @@
         'FOTO INDIVIDU': fotoInd,
         'FILE_PENDUKUNG': document.getElementById('f_FILE_PENDUKUNG')?.value.trim() || formDraft55['FILE_PENDUKUNG'] || '',
         'NAMA PENDATA': currentUser ? currentUser.nama : (formDraft55['NAMA PENDATA'] || ''),
-        'TANGGAL PENDATAAN': new Date().toISOString().slice(0, 10)
+        'TANGGAL PENDATAAN': toDmyDateFormat(new Date().toISOString().slice(0, 10))
       });
     }
 
@@ -1474,7 +1546,7 @@
         'KOORDINAT_GPS': formDraft55['KOORDINAT_GPS'],
         'AKURASI_GPS_METER': formDraft55['AKURASI_GPS_METER'],
         'NAMA PENDATA': currentUser.nama,
-        'TANGGAL PENDATAAN': new Date().toISOString().slice(0, 10)
+        'TANGGAL PENDATAAN': toDmyDateFormat(new Date().toISOString().slice(0, 10))
       };
 
       const recordsToSave = [];
@@ -1491,6 +1563,9 @@
           recordsToSave.push(normalizePendudukRow({
             ...m,
             ...sharedHouseGps,
+            'TANGGAL LAHIR': toDmyDateFormat(m['TANGGAL LAHIR']),
+            'TANGGAL MASUK': toDmyDateFormat(m['TANGGAL MASUK']),
+            'TANGGAL PERKAWINAN': toDmyDateFormat(m['TANGGAL PERKAWINAN']),
             'ASAL PENDUDUK': asalVal,
             'ASAL_PENDUDUK': asalVal,
             'STATUS KEPENDUDUKAN': asalVal,
@@ -1669,4 +1744,3 @@
         }).catch(() => {});
       }
     }
-

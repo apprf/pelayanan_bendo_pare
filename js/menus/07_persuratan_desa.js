@@ -320,7 +320,7 @@
 
     function extractCustomVarsFromTemplate(tpl) {
       if (!tpl || !tpl.isiHtml) return [];
-      builtInVars = new Set([
+      const builtInVars = new Set([
         '{{NAMA}}', '{{NIK}}', '{{NO_KK}}', '{{TEMPAT_LAHIR}}', '{{TANGGAL_LAHIR}}', '{{TTL}}',
         '{{JENIS_KELAMIN}}', '{{KEWARGANEGARAAN}}', '{{UMUR}}', '{{AGAMA}}', '{{STATUS_PERKAWINAN}}', '{{PEKERJAAN}}',
         '{{PENDIDIKAN}}', '{{GOLONGAN_DARAH}}', '{{SHDK}}', '{{NAMA_AYAH}}', '{{NAMA_IBU}}',
@@ -1509,6 +1509,8 @@
     }
 
     function renderArsipSuratSubTab() {
+      const bisaExport = canUserExportPersuratan();
+      const bisaHapus = canUserDeletePersuratan();
       const q = (uiState.arsipSearch || '').toLowerCase().trim();
       const fromTs = parseDateToTsArsip(uiState.arsipDateFrom);
       const toTs = parseDateToTsArsip(uiState.arsipDateTo);
@@ -1752,34 +1754,6 @@
       printEl.classList.remove('hidden');
       window.print();
       setTimeout(() => printEl.classList.add('hidden'), 500);
-    }
-
-    async function hapusArsipPersuratanByIndex(idx) {
-      const target = (window.__arsipPersuratanViewCache || [])[idx];
-      if (!target) return;
-      const targetNomor = target.nomorUtuh || target.noRegister || target.nomorSurat || '';
-      const isNikah = target.jenis === 'nikah';
-
-      if (isNikah && Array.isArray(window.__allPernikahanCache)) {
-        window.__allPernikahanCache = window.__allPernikahanCache.filter(r =>
-          String(r.nomorUtuh || r.noRegister || '').replace(/\s+/g, '') !== String(targetNomor).replace(/\s+/g, '')
-        );
-      } else if (Array.isArray(window.__riwayatPersuratanCache)) {
-        window.__riwayatPersuratanCache = window.__riwayatPersuratanCache.filter(r => r.nomorUtuh !== target.nomorUtuh);
-      }
-      appData.arsipSurat = (appData.arsipSurat || []).filter(a => a.nomorSurat !== targetNomor);
-      renderApp();
-
-      if (typeof postToGasDirect === 'function') {
-        await postToGasDirect({
-          action: 'deleteRegisterItem',
-          jenis: isNikah ? 'nikah' : 'pelayanan',
-          nomorUtuh: targetNomor,
-          tglSurat: target.tglSurat || '',
-          isiSurat: isNikah ? (target.namaSuami || '') : (target.isiSurat || '')
-        });
-      }
-      showToast('Arsip surat dihapus dari daftar & Google Sheets.', 'success');
     }
 
     function hapusRentangArsipPersuratan() {

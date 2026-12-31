@@ -83,19 +83,19 @@
       let sumL = 0, sumP = 0;
       rowsData.forEach(r => { sumL += r.l; sumP += r.p; });
       return `
-        <div class="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden flex flex-col">
-          <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+        <div class="break-inside-avoid mb-4 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden flex flex-col">
+          <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
             <h3 class="text-xs sm:text-sm font-extrabold text-slate-800">${escapeHtml(title)}</h3>
             ${extraBtnHtml}
           </div>
-          <div class="overflow-x-auto flex-1">
+          <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs">
               <thead>
                 <tr class="border-b border-slate-200 text-[11px] font-bold text-slate-500 bg-slate-50/50">
-                  <th class="px-3 py-2">Kategori</th>
-                  <th class="px-3 py-2 text-right">L</th>
-                  <th class="px-3 py-2 text-right">P</th>
-                  <th class="px-3 py-2 text-right">Jumlah</th>
+                  <th class="px-3 py-1.5">Kategori</th>
+                  <th class="px-3 py-1.5 text-right">L</th>
+                  <th class="px-3 py-1.5 text-right">P</th>
+                  <th class="px-3 py-1.5 text-right">Jumlah</th>
                 </tr>
               </thead>
               <tbody>
@@ -103,26 +103,114 @@
                   const key = registerDrillDown(`${title}_${idx}`, `${title} - ${row.label}`, row.items);
                   return `
                     <tr onclick="triggerDrillDown('${key}')" class="border-b border-slate-100 hover:bg-emerald-50/70 cursor-pointer transition" title="Klik untuk melihat rincian warga">
-                      <td class="px-3 py-2 font-medium text-slate-700">${escapeHtml(row.label)}</td>
-                      <td class="px-3 py-2 text-right font-mono">${row.l}</td>
-                      <td class="px-3 py-2 text-right font-mono">${row.p}</td>
-                      <td class="px-3 py-2 text-right font-mono font-bold text-emerald-700">${row.l + row.p}</td>
+                      <td class="px-3 py-1.5 font-medium text-slate-700">${escapeHtml(row.label)}</td>
+                      <td class="px-3 py-1.5 text-right font-mono">${row.l}</td>
+                      <td class="px-3 py-1.5 text-right font-mono">${row.p}</td>
+                      <td class="px-3 py-1.5 text-right font-mono font-bold text-emerald-700">${row.l + row.p}</td>
                     </tr>
                   `;
                 }).join('')}
               </tbody>
               <tfoot>
                 <tr class="bg-emerald-50/80 font-extrabold text-slate-900 border-t border-slate-200">
-                  <td class="px-3 py-2.5">TOTAL</td>
-                  <td class="px-3 py-2.5 text-right font-mono">${sumL}</td>
-                  <td class="px-3 py-2.5 text-right font-mono">${sumP}</td>
-                  <td class="px-3 py-2.5 text-right font-mono text-emerald-800">${sumL + sumP}</td>
+                  <td class="px-3 py-2">TOTAL</td>
+                  <td class="px-3 py-2 text-right font-mono">${sumL}</td>
+                  <td class="px-3 py-2 text-right font-mono">${sumP}</td>
+                  <td class="px-3 py-2 text-right font-mono text-emerald-800">${sumL + sumP}</td>
                 </tr>
               </tfoot>
             </table>
           </div>
         </div>
       `;
+    }
+
+    // Normalisasi teks kategori agar beda spasi / huruf besar-kecil tetap disatukan
+    function normalizeKategoriLaporan(val, fallback = 'BELUM TERISI') {
+      const cleaned = String(val ?? '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toUpperCase();
+      if (!cleaned || cleaned === '-' || cleaned === 'NULL' || cleaned === 'UNDEFINED') return fallback;
+      return cleaned;
+    }
+
+    // Normalisasi Status Perkawinan agar KAWIN TERCATAT & KAWIN TIDAK/BELUM TERCATAT masuk ke KAWIN
+    function normalizeStatusKawinLaporan(val) {
+      const s = normalizeKategoriLaporan(val, 'BELUM TERISI');
+      if (s === 'BELUM KAWIN' || s === 'BELUM MENIKAH') return 'BELUM KAWIN';
+      if (s.includes('CERAI HIDUP')) return 'CERAI HIDUP';
+      if (s.includes('CERAI MATI')) return 'CERAI MATI';
+      if (s.includes('KAWIN')) return 'KAWIN';
+      return s;
+    }
+
+    // Helper pembuat baris laporan dinamis dari 1 kolom database
+    function buildDynamicCategoryRows(data, fieldName, options = {}) {
+      const { splitSemi = false, normalizer = null, fallback = 'BELUM TERISI' } = options;
+      const map = new Map();
+      data.forEach(r => {
+        const raw = r[fieldName];
+        const parts = splitSemi
+          ? String(raw ?? '').split(';').map(s => s.trim()).filter(Boolean)
+          : [raw];
+
+        if (parts.length === 0) {
+          if (!map.has(fallback)) map.set(fallback, []);
+          map.get(fallback).push(r);
+          return;
+        }
+
+        const seenInRow = new Set();
+        parts.forEach(part => {
+          const label = normalizer ? normalizer(part) : normalizeKategoriLaporan(part, fallback);
+          if (seenInRow.has(label)) return;
+          seenInRow.add(label);
+          if (!map.has(label)) map.set(label, []);
+          map.get(label).push(r);
+        });
+      });
+      return Array.from(map.keys())
+        .sort((a, b) => a.localeCompare(b, 'id'))
+        .map(label => ({ label, ...countLP(map.get(label)) }));
+    }
+
+    // Daftar Master Checklist 19 Laporan Rekapitulasi
+    const DAFTAR_TABEL_LAPORAN = [
+      { key: 'penduduk', label: '1. Data Penduduk (KK & Anggota)' },
+      { key: 'perkawinan', label: '2. Status Perkawinan' },
+      { key: 'agama', label: '3. Agama' },
+      { key: 'pendidikan', label: '4. Pendidikan Terakhir' },
+      { key: 'pekerjaan', label: '5. Pekerjaan' },
+      { key: 'usia', label: '6. Kelompok Usia' },
+      { key: 'pemilih', label: '7. Potensi Pemilih' },
+      { key: 'mutasi', label: '8. Mutasi Penduduk' },
+      { key: 'goldar', label: '9. Golongan Darah' },
+      { key: 'jamkes', label: '10. Jaminan Kesehatan' },
+      { key: 'jamsostek', label: '11. Jamsostek' },
+      { key: 'bantuan', label: '12. Bantuan Yang Pernah Didapat' },
+      { key: 'usaha', label: '13. Usaha / Ternak / Ikan' },
+      { key: 'rumah', label: '14. Status Kepemilikan Rumah' },
+      { key: 'air', label: '15. Sumber Air Bersih' },
+      { key: 'jamban', label: '16. Kepemilikan Jamban' },
+      { key: 'roda2', label: '17. Kendaraan Roda 2/3' },
+      { key: 'roda4', label: '18. Kendaraan Roda 4/Lebih' },
+      { key: 'listrik', label: '19. Daya Listrik' }
+    ];
+
+    function toggleLaporanVisibleKey(key, checked) {
+      if (!uiState.laporanVisibleKeys || typeof uiState.laporanVisibleKeys !== 'object') {
+        uiState.laporanVisibleKeys = {};
+        DAFTAR_TABEL_LAPORAN.forEach(t => { uiState.laporanVisibleKeys[t.key] = true; });
+      }
+      uiState.laporanVisibleKeys[key] = Boolean(checked);
+      renderApp();
+    }
+
+    function setAllLaporanVisibleKeys(state) {
+      uiState.laporanVisibleKeys = {};
+      DAFTAR_TABEL_LAPORAN.forEach(t => { uiState.laporanVisibleKeys[t.key] = Boolean(state); });
+      renderApp();
     }
 
     function openAturRentangUmurModal() {
@@ -521,6 +609,21 @@
       if (!isGlobalScope && dusunOptions.length === 1) f.dusun = dusunOptions[0];
       if (!isGlobalScope && rtrwOptions.length === 1) f.rtrw = rtrwOptions[0];
 
+      // Inisialisasi checklist laporan (default semua aktif)
+      if (!uiState.laporanVisibleKeys || typeof uiState.laporanVisibleKeys !== 'object') {
+        uiState.laporanVisibleKeys = {};
+        DAFTAR_TABEL_LAPORAN.forEach(t => { uiState.laporanVisibleKeys[t.key] = true; });
+      }
+      const isVisible = (k) => uiState.laporanVisibleKeys[k] !== false;
+
+      // Daftar Asal Penduduk dinamis dari database
+      const asalSet = new Set();
+      (appData.pendudukAktif || []).forEach(r => {
+        const a = normalizeKategoriLaporan(r['ASAL_PENDUDUK'] || r['ASAL PENDUDUK'], '');
+        if (a) asalSet.add(a);
+      });
+      const asalOptions = Array.from(asalSet).sort((a, b) => a.localeCompare(b, 'id'));
+
       // 1. Data Penduduk (KK vs Anggota Keluarga) — Sinkron 100% dengan Hitungan Unique No. KK
       const kkMapLaporan = new Map();
       const wargaTanpaKk = [];
@@ -555,27 +658,19 @@
         { label: 'Anggota Keluarga', ...countLP(listAnggotaKeluarga) }
       ];
 
-      // 2. Status Perkawinan
-      const kawinCats = ['BELUM KAWIN', 'KAWIN', 'CERAI HIDUP', 'CERAI MATI'];
-      const t2 = kawinCats.map(k => ({ label: k, ...countLP(data.filter(r => String(r['STATUS PERKAWINAN']).toUpperCase() === k)) }));
-
-      // 3. Agama
-      const agamaCats = ['ISLAM', 'KRISTEN', 'KATOLIK', 'HINDU', 'BUDDHA', 'KONGHUCU', 'KEPERCAYAAN'];
-      const t3 = agamaCats.map(a => ({ label: a, ...countLP(data.filter(r => String(r['AGAMA']).toUpperCase() === a)) })).filter(x => x.total > 0 || ['ISLAM', 'KRISTEN', 'KATOLIK'].includes(x.label));
-
-      // 4. Pendidikan Terakhir
-      const pendCats = DEFAULT_MASTER_OPTIONS.PENDIDIKAN_AKHIR;
-      const t4 = pendCats.map(p => ({ label: p, ...countLP(data.filter(r => String(r['PENDIDIKAN AKHIR']).toUpperCase() === p)) })).filter(x => x.total > 0);
-      if (t4.length === 0) t4.push({ label: 'Belum Terisi', ...countLP(data) });
-
-      // 5. Pekerjaan
-      const jobMap = {};
-      data.forEach(r => {
-        const j = (r['PEKERJAAN'] || 'TIDAK TERISI').toUpperCase();
-        if (!jobMap[j]) jobMap[j] = [];
-        jobMap[j].push(r);
+      // 2. Status Perkawinan (Dinamis + Kawin Tercatat / Tidak Tercatat masuk ke KAWIN)
+      const t2 = buildDynamicCategoryRows(data, 'STATUS PERKAWINAN', {
+        normalizer: normalizeStatusKawinLaporan
       });
-      const t5 = Object.keys(jobMap).sort().map(j => ({ label: j, ...countLP(jobMap[j]) }));
+
+      // 3. Agama (Dinamis)
+      const t3 = buildDynamicCategoryRows(data, 'AGAMA');
+
+      // 4. Pendidikan Terakhir (Dinamis)
+      const t4 = buildDynamicCategoryRows(data, 'PENDIDIKAN AKHIR');
+
+      // 5. Pekerjaan (Dinamis)
+      const t5 = buildDynamicCategoryRows(data, 'PEKERJAAN');
 
       // 6. Usia (Rentang Kustom)
       const t6 = uiState.ageRanges.map(rng => ({
@@ -586,11 +681,11 @@
         }))
       }));
 
-      // 7. Pemilih
+      // 7. Pemilih (Kawin Tercatat & Tidak Tercatat ikut terhitung)
       const pemilih17 = data.filter(r => getEffectiveUmur(r) >= 17);
       const pemilihKawin = data.filter(r => {
         const u = getEffectiveUmur(r);
-        const st = String(r['STATUS PERKAWINAN']).toUpperCase();
+        const st = normalizeStatusKawinLaporan(r['STATUS PERKAWINAN']);
         return u < 17 && (st === 'KAWIN' || st === 'CERAI HIDUP' || st === 'CERAI MATI');
       });
       const t7 = [
@@ -598,7 +693,7 @@
         { label: 'Usia < 17 Tahun (Sudah/Pernah Kawin)', ...countLP(pemilihKawin) }
       ];
 
-      // 8. Mutasi Penduduk (Gabungan 4 sumber aktif tanpa APP_RIWAYAT_MUTASI, sinkron PENDATAAN 2023)
+      // 8. Mutasi Penduduk
       const mutasiFiltered = getFilteredMutasiLaporan();
       const mapMutasiToPseudo = (mList) => mList.map(m => ({
         'NAMA': m.nama,
@@ -617,14 +712,27 @@
         { label: 'Wafat / Meninggal', ...countLP(mapMutasiToPseudo(mutasiFiltered.filter(m => m.jenis_mutasi === 'KEMATIAN'))) }
       ];
 
+      // 9–19. Laporan Tambahan Dinamis
+      const t9  = buildDynamicCategoryRows(data, 'GOLONGAN DARAH');
+      const t10 = buildDynamicCategoryRows(data, 'JAMINAN KESEHATAN');
+      const t11 = buildDynamicCategoryRows(data, 'JAMSOSTEK');
+      const t12 = buildDynamicCategoryRows(data, 'BANTUAN YANG PERNAH DI DAPAT', { splitSemi: true, fallback: 'TIDAK MENDAPAT BANTUAN' });
+      const t13 = buildDynamicCategoryRows(data, 'USAHA/TERNAK/IKAN', { splitSemi: true, fallback: 'TIDAK ADA USAHA' });
+      const t14 = buildDynamicCategoryRows(data, 'STATUS KEPEMILIKAN RUMAH');
+      const t15 = buildDynamicCategoryRows(data, 'SUMBER AIR BERSIH');
+      const t16 = buildDynamicCategoryRows(data, 'KEPEMILIKAN JAMBAN');
+      const t17 = buildDynamicCategoryRows(data, 'KEPEMILIKAN KENDARAAN RODA 2/3');
+      const t18 = buildDynamicCategoryRows(data, 'KEPEMILIKAN KENDARAAN RODA 4/Lebih');
+      const t19 = buildDynamicCategoryRows(data, 'DAYA LISTRIK');
+
       return `
-        <div class="space-y-5">
+        <div class="space-y-4">
           <!-- Header & Filter Global -->
-          <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs space-y-4">
+          <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-xs space-y-4">
             <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div>
-                <h1 class="text-xl font-extrabold text-slate-900">Laporan Rekapitulasi Data Penduduk (8 Tabel Statistik)</h1>
-                <p class="text-xs text-slate-500">Tabel #1–#7 menampilkan rekap aktif <em>real-time</em> (PENDATAAN 2023). Filter Bulan/Tahun menyaring Tabel #8.</p>
+                <h1 class="text-xl font-extrabold text-slate-900">Laporan Rekapitulasi Data Penduduk (19 Tabel Statistik)</h1>
+                <p class="text-xs text-slate-500">Semua tabel dinamis (otomatis membaca kategori baru & menyatukan beda penulisan). Filter Bulan/Tahun menyaring Tabel #8.</p>
               </div>
               <div class="flex flex-wrap gap-2">
                 <button type="button" onclick="loadFromGasBackend(true)" class="px-4 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 inline-flex items-center gap-1.5">
@@ -650,7 +758,7 @@
                 class="px-3 py-2 rounded-xl border border-slate-300 text-xs" />
               <select onchange="uiState.laporanFilter.asal=this.value; renderApp();" class="px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
                 <option value="">Semua Asal Penduduk</option>
-                ${DEFAULT_MASTER_OPTIONS.ASAL_PENDUDUK.map(a => `<option value="${a}" ${f.asal === a ? 'selected' : ''}>${a}</option>`).join('')}
+                ${asalOptions.map(a => `<option value="${escapeHtml(a)}" ${String(f.asal || '').toUpperCase() === a ? 'selected' : ''}>${escapeHtml(a)}</option>`).join('')}
               </select>
               <select onchange="uiState.laporanFilter.dusun=this.value; renderApp();" class="px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
                 ${(isGlobalScope || dusunOptions.length > 1) ? `<option value="">Semua Dusun</option>` : ''}
@@ -661,18 +769,51 @@
                 ${rtrwOptions.map(rt => `<option value="${escapeHtml(rt)}" ${f.rtrw === rt ? 'selected' : ''}>RT/RW ${escapeHtml(rt)}</option>`).join('')}
               </select>
             </div>
+
+            <!-- Panel Checklist Pilihan Laporan -->
+            <details class="pt-2 border-t border-slate-100">
+              <summary class="cursor-pointer text-xs font-extrabold text-emerald-800 select-none flex items-center justify-between">
+                <span><i class="fa-solid fa-list-check mr-1.5"></i> Pilih Laporan yang Ditampilkan</span>
+                <span class="text-[11px] font-medium text-slate-500">Klik untuk buka/tutup checklist</span>
+              </summary>
+              <div class="mt-3 space-y-2.5">
+                <div class="flex gap-2">
+                  <button type="button" onclick="setAllLaporanVisibleKeys(true)" class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold hover:bg-emerald-600 hover:text-white">Pilih Semua</button>
+                  <button type="button" onclick="setAllLaporanVisibleKeys(false)" class="px-2.5 py-1 rounded-lg bg-slate-100 text-slate-600 border border-slate-200 text-[11px] font-bold hover:bg-slate-200">Kosongkan</button>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+                  ${DAFTAR_TABEL_LAPORAN.map(item => `
+                    <label class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50/70 hover:bg-emerald-50/60 cursor-pointer text-[11px] font-semibold text-slate-700">
+                      <input type="checkbox" ${isVisible(item.key) ? 'checked' : ''} onchange="toggleLaporanVisibleKey('${item.key}', this.checked)" class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" />
+                      <span class="truncate">${escapeHtml(item.label)}</span>
+                    </label>
+                  `).join('')}
+                </div>
+              </div>
+            </details>
           </div>
 
-          <!-- 8 Tabel Statistik Grid 2 Kolom -->
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            ${renderStatTableCard('1. Data Penduduk (KK & Anggota)', t1)}
-            ${renderStatTableCard('2. Status Perkawinan', t2)}
-            ${renderStatTableCard('3. Agama', t3)}
-            ${renderStatTableCard('4. Pendidikan Terakhir', t4)}
-            ${renderStatTableCard('5. Pekerjaan', t5)}
-            ${renderStatTableCard('6. Kelompok Usia', t6, `<button type="button" onclick="openAturRentangUmurModal()" class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-bold hover:bg-emerald-600 hover:text-white">Atur Rentang</button>`)}
-            ${renderStatTableCard('7. Potensi Pemilih', t7)}
-            ${renderStatTableCard('8. Mutasi Penduduk', t8)}
+          <!-- Tata Letak Masonry Rapat 2 Kolom (Tanpa Celah Kosong Panjang) -->
+          <div class="columns-1 lg:columns-2 gap-4">
+            ${isVisible('penduduk')   ? renderStatTableCard('1. Data Penduduk (KK & Anggota)', t1) : ''}
+            ${isVisible('perkawinan') ? renderStatTableCard('2. Status Perkawinan', t2) : ''}
+            ${isVisible('agama')      ? renderStatTableCard('3. Agama', t3) : ''}
+            ${isVisible('pendidikan') ? renderStatTableCard('4. Pendidikan Terakhir', t4) : ''}
+            ${isVisible('pekerjaan')  ? renderStatTableCard('5. Pekerjaan', t5) : ''}
+            ${isVisible('usia')       ? renderStatTableCard('6. Kelompok Usia', t6, `<button type="button" onclick="openAturRentangUmurModal()" class="px-2.5 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-bold hover:bg-emerald-600 hover:text-white">Atur Rentang</button>`) : ''}
+            ${isVisible('pemilih')    ? renderStatTableCard('7. Potensi Pemilih', t7) : ''}
+            ${isVisible('mutasi')     ? renderStatTableCard('8. Mutasi Penduduk', t8) : ''}
+            ${isVisible('goldar')     ? renderStatTableCard('9. Golongan Darah', t9) : ''}
+            ${isVisible('jamkes')     ? renderStatTableCard('10. Jaminan Kesehatan', t10) : ''}
+            ${isVisible('jamsostek')  ? renderStatTableCard('11. Jamsostek', t11) : ''}
+            ${isVisible('bantuan')    ? renderStatTableCard('12. Bantuan Yang Pernah Didapat', t12) : ''}
+            ${isVisible('usaha')      ? renderStatTableCard('13. Usaha / Ternak / Ikan', t13) : ''}
+            ${isVisible('rumah')      ? renderStatTableCard('14. Status Kepemilikan Rumah', t14) : ''}
+            ${isVisible('air')        ? renderStatTableCard('15. Sumber Air Bersih', t15) : ''}
+            ${isVisible('jamban')     ? renderStatTableCard('16. Kepemilikan Jamban', t16) : ''}
+            ${isVisible('roda2')      ? renderStatTableCard('17. Kendaraan Roda 2/3', t17) : ''}
+            ${isVisible('roda4')      ? renderStatTableCard('18. Kendaraan Roda 4/Lebih', t18) : ''}
+            ${isVisible('listrik')    ? renderStatTableCard('19. Daya Listrik', t19) : ''}
           </div>
         </div>
       `;

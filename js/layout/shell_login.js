@@ -280,6 +280,7 @@
         case 'permohonan_rtrw': activeContentHtml = renderPermohonanRtRwPage(); break;
         case 'pbb_desa': activeContentHtml = renderPbbDesaView(); break;
         case 'posyandu': activeContentHtml = typeof renderPosyanduView === 'function' ? renderPosyanduView() : ''; break;  
+        case 'aset_desa': activeContentHtml = typeof renderAsetDesaView === 'function' ? renderAsetDesaView() : ''; break;
         case 'struktur_desa': activeContentHtml = renderStrukturDesaView(); break;
         case 'profil_saya': activeContentHtml = renderProfilSayaView(); break;
         case 'pengaturan': activeContentHtml = renderPengaturanView(); break;

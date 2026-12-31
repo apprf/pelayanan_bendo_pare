@@ -1576,6 +1576,11 @@
       if (tab === 'posyandu' && typeof loadPosyanduData === 'function') {
         return await loadPosyanduData(true);
       }
+      
+      // 4c. Di Aset Desa -> tarik 3 tab Aset Desa saja
+      if (tab === 'aset_desa' && typeof loadAsetData === 'function') {
+        return await loadAsetData(true);
+      }
 
       // 5. Menu lainnya (Permohonan RT/RW, Verifikasi, Struktur, dll.) -> Quick Sync ringan + cek hak akses terbaru
       return await quickSyncFromGasBackend(true);
@@ -1634,6 +1639,48 @@
       return false;
     }
     window.loadPosyanduData = loadPosyanduData;
+
+    async function loadAsetData(showFeedback = false) {
+      const baseUrl = (typeof getGasEndpointUrl === 'function' && getGasEndpointUrl())
+        || (typeof appData !== 'undefined' && appData?.config?.gasWebAppUrl)
+        || (typeof GAS_WEBAPP_URL !== 'undefined' ? GAS_WEBAPP_URL : '');
+      if (!baseUrl) return false;
+
+      if (showFeedback && typeof updateSyncStatus === 'function') {
+        updateSyncStatus('syncing', 'Menyinkronkan data Aset Desa...');
+      }
+      try {
+        const sep = baseUrl.includes('?') ? '&' : '?';
+        const url = `${baseUrl}${sep}action=aset_get_all&_t=${Date.now()}`;
+        const resp = await fetch(url);
+        const text = await resp.text();
+        let json = null;
+        try {
+          json = JSON.parse(text);
+        } catch (parseErr) {
+          console.warn('Respons Aset Desa bukan JSON:', text.slice(0, 200));
+        }
+
+        if (json && json.status === 'success' && json.data) {
+          if (typeof appData !== 'undefined') appData.aset = json.data;
+          if (typeof saveLocalCache === 'function') saveLocalCache();
+          if (typeof renderApp === 'function') renderApp();
+          if (showFeedback) {
+            if (typeof updateSyncStatus === 'function') updateSyncStatus('online', 'Data Aset Desa tersinkron');
+            if (typeof showToast === 'function') showToast('Data Aset Desa berhasil disinkronkan!', 'success');
+          }
+          return true;
+        }
+      } catch (err) {
+        console.error('Gagal memuat data Aset Desa:', err);
+        if (showFeedback) {
+          if (typeof updateSyncStatus === 'function') updateSyncStatus('offline', 'Gagal sinkron Aset Desa');
+          if (typeof showToast === 'function') showToast('Gagal sinkron Aset Desa: ' + (err.message || err), 'warning');
+        }
+      }
+      return false;
+    }
+    window.loadAsetData = loadAsetData;
 
     function renderHeaderSyncBtnInner() {
       const isDemo = appData?.config?.modeAplikasi === 'DEMO';

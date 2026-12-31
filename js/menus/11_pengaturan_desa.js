@@ -1479,6 +1479,24 @@
             </div>
           </div>
           
+                    <!-- 2h. Hak Akses Sub-Modul Aset Desa -->
+          <div id="subHakAset" class="${(u.allowedMenus || []).includes('aset_desa') ? '' : 'hidden'} p-4 rounded-2xl bg-indigo-50/70 border border-indigo-200 space-y-2.5">
+            <div>
+              <div class="text-xs font-extrabold text-indigo-900">2h. Hak Akses Sub-Modul Aset Desa</div>
+              <div class="text-[11px] text-indigo-700">Atur izin kelola & hapus aset (otomatis tampil jika menu <em>Aset Desa</em> dicentang).</div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-semibold text-slate-700">
+              <label class="inline-flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" id="usrCanManageAset" ${u.canManageAset !== false ? 'checked' : ''} class="w-4 h-4 rounded text-indigo-600" />
+                <span>Kelola Aset, Pinjam, Serah Terima & Cetak Label (canManageAset)</span>
+              </label>
+              <label class="inline-flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" id="usrCanDeleteAset" ${u.canDeleteAset ? 'checked' : ''} class="w-4 h-4 rounded text-indigo-600" />
+                <span>Hapus Data Aset & Riwayat (canDeleteAset)</span>
+              </label>
+            </div>
+          </div>
+          
           <!-- 3, 4, 5 & 6. Hak Khusus Verifikasi, Pengumuman, Struktur & Ekspor Laporan -->
           <div id="subHakKhususWrap" class="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
             <label id="subHakVerify" class="${(u.allowedMenus || []).includes('verifikasi_penduduk') ? '' : 'hidden'} flex items-center gap-2.5 text-xs font-bold text-slate-800 cursor-pointer">
@@ -1518,6 +1536,7 @@
         persuratan: 'subHakPersuratan',
         master_penduduk: 'subHakMasterPenduduk',
         posyandu: 'subHakPosyandu',
+        aset_desa: 'subHakAset',
         permohonan_rtrw: 'subHakPermohonan',
         verifikasi_penduduk: 'subHakVerify',
         beranda: 'subHakPengumuman',
@@ -1622,6 +1641,8 @@
                 canEditPosyandu: role === 'admin_lengkap' ? true : Boolean(document.getElementById('usrCanEditPosyandu')?.checked),
         canDeletePosyandu: role === 'admin_lengkap' ? true : Boolean(document.getElementById('usrCanDeletePosyandu')?.checked),
         canImportPosyandu: role === 'admin_lengkap' ? true : Boolean(document.getElementById('usrCanImportPosyandu')?.checked),
+        canManageAset: role === 'admin_lengkap' ? true : Boolean(document.getElementById('usrCanManageAset')?.checked),
+        canDeleteAset: role === 'admin_lengkap' ? true : Boolean(document.getElementById('usrCanDeleteAset')?.checked),
         canAjukanPengantar: Boolean(document.getElementById('usrCanAjukanPengantar')?.checked),
         canKirimInfoRtRw: Boolean(document.getElementById('usrCanKirimInfoRtRw')?.checked),
         foto: nik ? `FOTO_INDIVIDU/${nik}.jpg` : ''

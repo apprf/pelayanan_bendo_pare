@@ -109,6 +109,18 @@ function posyanduCalcAgeMonths_(tglLahir) {
   return Math.max(0, (now.getFullYear() - d.getFullYear()) * 12 + (now.getMonth() - d.getMonth()));
 }
 
+function posyanduToDateInput_(val) {
+  if (!val) return '';
+  const s = String(val).trim();
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+  m = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})/);
+  if (m) return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  const d = new Date(s);
+  if (!isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+  return '';
+}
+
 function posyanduIsSudahPeriode_(tabKey, nik, periode) {
   if (!nik || !periode) return false;
   const cleanNik = String(nik).replace(/^'/, '').trim();
@@ -632,7 +644,7 @@ function posyanduPickPendudukDb_(idx) {
   setVal('NAMA', p.NAMA);
   setVal('NAMA_ORTU', posyanduFindNamaOrtu_(p.KK));
   setVal('JK', String(p['JENIS KELAMIN'] || p.JK || '').toUpperCase().startsWith('P') ? 'P' : 'L');
-  setVal('TGL_LAHIR', tglLahir);
+  setVal('TGL_LAHIR', posyanduToDateInput_(tglLahir));
   setVal('UMUR_BLN', posyanduCalcAgeMonths_(tglLahir));
   setVal('UMUR_THN', posyanduCalcAgeYears_(tglLahir));
   setVal('DUSUN', p.DUSUN);
@@ -703,12 +715,9 @@ function openPosyanduFormModal(tabKey, rowId = '', mode = 'tambah') {
     `;
   } else {
     const idCol = isSkrining ? 'ID_SKRINING' : 'ID_REG';
+    const tglCol = isSkrining ? 'TGL_SKRINING' : 'TGL_PERIKSA';
     fieldsHtml = `
       ${existing[idCol] ? `<input type="hidden" name="${idCol}" value="${escapeHtml(existing[idCol])}" />` : ''}
-      <div class="grid grid-cols-2 gap-2">
-        <input name="NIK" maxlength="16" inputmode="numeric" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,16)" value="${escapeHtml(String(existing.NIK || '').replace(/^BELUM_NIK_.*$/, ''))}" placeholder="NIK 16 digit (kosongkan jika belum ada)" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
-        <input name="NO_KK" maxlength="16" inputmode="numeric" oninput="this.value=this.value.replace(/\\D/g,'').slice(0,16)" value="${escapeHtml(existing.NO_KK || '')}" placeholder="No. KK 16 digit" class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
-      </div>
       ${mode === 'tambah' ? `
         <div class="relative p-2.5 rounded-xl bg-sky-50 border border-sky-200">
           <label class="block text-[11px] font-bold text-sky-900 mb-1">Cari Warga dari Database (PENDATAAN 2023)</label>
@@ -718,8 +727,33 @@ function openPosyanduFormModal(tabKey, rowId = '', mode = 'tambah') {
         </div>
       ` : ''}
       <div class="grid grid-cols-2 gap-2">
-        <input name="NIK" value="${escapeHtml(existing.NIK || '')}" placeholder="NIK (kosongkan jika belum ber-NIK)" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
-        <input name="NO_KK" value="${escapeHtml(existing.NO_KK || '')}" placeholder="No. KK" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
+        <div>
+          <label class="block text-[11px] font-bold text-slate-600 mb-0.5">${isSkrining ? 'Tanggal Skrining' : 'Tanggal Pencatatan'}</label>
+          <input name="${tglCol}" type="date" required value="${escapeHtml(mode === 'proses' ? today : (posyanduToDateInput_(existing[tglCol]) || today))}"
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-slate-600 mb-0.5">Posyandu</label>
+          <select name="ID_POS" required class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white">${posOpts}</select>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-[11px] font-bold text-slate-600 mb-0.5">NIK (16 digit)</label>
+          <input name="NIK" maxlength="16" inputmode="numeric"
+            oninput="this.value=this.value.replace(/\\D/g,'').slice(0,16)"
+            value="${escapeHtml(String(existing.NIK || '').replace(/^BELUM_NIK_.*$/, ''))}"
+            placeholder="NIK 16 digit (kosongkan jika belum ada)"
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold text-slate-600 mb-0.5">No. KK (16 digit)</label>
+          <input name="NO_KK" maxlength="16" inputmode="numeric"
+            oninput="this.value=this.value.replace(/\\D/g,'').slice(0,16)"
+            value="${escapeHtml(String(existing.NO_KK || '').replace(/^'/, ''))}"
+            placeholder="No. KK 16 digit"
+            class="w-full px-3 py-2 rounded-xl border border-slate-300 font-mono" />
+        </div>
       </div>
       <input name="NAMA" required value="${escapeHtml(existing.NAMA || '')}" placeholder="Nama Lengkap" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
       ${tabKey === 'balita' ? `<input name="NAMA_ORTU" value="${escapeHtml(existing.NAMA_ORTU || '')}" placeholder="Nama Orang Tua (Ayah / Ibu)" class="w-full px-3 py-2 rounded-xl border border-slate-300" />` : ''}
@@ -757,7 +791,7 @@ function openPosyanduFormModal(tabKey, rowId = '', mode = 'tambah') {
             <option value="L" ${(existing.JK || 'L') === 'L' ? 'selected' : ''}>Laki-laki (L)</option>
             <option value="P" ${existing.JK === 'P' ? 'selected' : ''}>Perempuan (P)</option>
           </select>
-          <input name="TGL_LAHIR" type="date" value="${escapeHtml(existing.TGL_LAHIR || '')}" class="px-3 py-2 rounded-xl border border-slate-300" />
+          <input name="TGL_LAHIR" type="date" value="${escapeHtml(posyanduToDateInput_(existing.TGL_LAHIR))}" class="px-3 py-2 rounded-xl border border-slate-300" />
           <input name="UMUR_BLN" value="${escapeHtml(existing.UMUR_BLN || '')}" placeholder="Umur (bln)" class="px-3 py-2 rounded-xl border border-slate-300" />
         </div>
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -785,7 +819,7 @@ function openPosyanduFormModal(tabKey, rowId = '', mode = 'tambah') {
             <option value="L" ${(existing.JK || 'L') === 'L' ? 'selected' : ''}>L</option>
             <option value="P" ${existing.JK === 'P' ? 'selected' : ''}>P</option>
           </select>
-          <input name="TGL_LAHIR" type="date" value="${escapeHtml(existing.TGL_LAHIR || '')}" class="px-3 py-2 rounded-xl border border-slate-300" />
+          <input name="TGL_LAHIR" type="date" value="${escapeHtml(posyanduToDateInput_(existing.TGL_LAHIR))}" class="px-3 py-2 rounded-xl border border-slate-300" />
           <input name="UMUR_THN" value="${escapeHtml(existing.UMUR_THN || '')}" placeholder="Umur (thn)" class="px-3 py-2 rounded-xl border border-slate-300" />
         </div>
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
