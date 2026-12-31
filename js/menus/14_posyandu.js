@@ -768,14 +768,14 @@ function openPosyanduFormModal(tabKey, rowId = '', mode = 'tambah') {
             <option value="Nifas" ${existing.STATUS_KIA === 'Nifas' ? 'selected' : ''}>Nifas</option>
             <option value="Menyusui" ${existing.STATUS_KIA === 'Menyusui' ? 'selected' : ''}>Menyusui</option>
           </select>
-          <input name="USIA_KEHAMILAN_MGG" value="${escapeHtml(existing.USIA_KEHAMILAN_MGG || '')}" placeholder="Usia Kehamilan (mgg)" class="px-3 py-2 rounded-xl border border-slate-300" />
+          <input name="USIA_KEHAMILAN_MGG" inputmode="numeric" value="${escapeHtml(existing.USIA_KEHAMILAN_MGG || '')}" placeholder="Usia Kehamilan (mgg)" class="px-3 py-2 rounded-xl border border-slate-300" />
           <input name="TP_HPL" type="date" value="${escapeHtml(existing.TP_HPL || '')}" title="TP / HPL" class="px-3 py-2 rounded-xl border border-slate-300" />
         </div>
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <input name="BB_KG" value="${escapeHtml(mode === 'proses' ? '' : (existing.BB_KG || ''))}" placeholder="BB (kg)" class="px-3 py-2 rounded-xl border border-slate-300" />
-          <input name="TD_TENSI" value="${escapeHtml(mode === 'proses' ? '' : (existing.TD_TENSI || ''))}" placeholder="Tensi (120/80)" class="px-3 py-2 rounded-xl border border-slate-300" />
-          <input name="LILA_CM" value="${escapeHtml(mode === 'proses' ? '' : (existing.LILA_CM || ''))}" placeholder="LILA (cm)" class="px-3 py-2 rounded-xl border border-slate-300" />
-          <input name="HB_DARAH" value="${escapeHtml(mode === 'proses' ? '' : (existing.HB_DARAH || ''))}" placeholder="Hb (g/dL)" class="px-3 py-2 rounded-xl border border-slate-300" />
+          <input name="BB_KG" inputmode="decimal" value="${escapeHtml(mode === 'proses' ? '' : (existing.BB_KG || ''))}" placeholder="BB (kg)" class="px-3 py-2 rounded-xl border border-slate-300" />
+          <input name="TD_TENSI" inputmode="tel" value="${escapeHtml(mode === 'proses' ? '' : (existing.TD_TENSI || ''))}" placeholder="Tensi (120/80)" class="px-3 py-2 rounded-xl border border-slate-300" />
+          <input name="LILA_CM" inputmode="decimal" value="${escapeHtml(mode === 'proses' ? '' : (existing.LILA_CM || ''))}" placeholder="LILA (cm)" class="px-3 py-2 rounded-xl border border-slate-300" />
+          <input name="HB_DARAH" inputmode="decimal" value="${escapeHtml(mode === 'proses' ? '' : (existing.HB_DARAH || ''))}" placeholder="Hb (g/dL)" class="px-3 py-2 rounded-xl border border-slate-300" />
         </div>
         <div class="grid grid-cols-2 gap-2">
           <input name="TTD_FE" value="${escapeHtml(mode === 'proses' ? '' : (existing.TTD_FE || ''))}" placeholder="TTD / Fe" class="px-3 py-2 rounded-xl border border-slate-300" />
@@ -792,13 +792,13 @@ function openPosyanduFormModal(tabKey, rowId = '', mode = 'tambah') {
             <option value="P" ${existing.JK === 'P' ? 'selected' : ''}>Perempuan (P)</option>
           </select>
           <input name="TGL_LAHIR" type="date" value="${escapeHtml(posyanduToDateInput_(existing.TGL_LAHIR))}" class="px-3 py-2 rounded-xl border border-slate-300" />
-          <input name="UMUR_BLN" value="${escapeHtml(existing.UMUR_BLN || '')}" placeholder="Umur (bln)" class="px-3 py-2 rounded-xl border border-slate-300" />
+          <input name="UMUR_BLN" inputmode="numeric" value="${escapeHtml(existing.UMUR_BLN || '')}" placeholder="Umur (bln)" class="px-3 py-2 rounded-xl border border-slate-300" />
         </div>
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <input name="BB_KG" value="${escapeHtml(mode === 'proses' ? '' : (existing.BB_KG || ''))}" placeholder="BB (kg)" class="px-3 py-2 rounded-xl border border-slate-300" />
-          <input name="TB_CM" value="${escapeHtml(mode === 'proses' ? '' : (existing.TB_CM || ''))}" placeholder="TB/PB (cm)" class="px-3 py-2 rounded-xl border border-slate-300" />
-          <input name="LK_CM" value="${escapeHtml(mode === 'proses' ? '' : (existing.LK_CM || ''))}" placeholder="LK (cm)" class="px-3 py-2 rounded-xl border border-slate-300" />
-          <input name="LILA_CM" value="${escapeHtml(mode === 'proses' ? '' : (existing.LILA_CM || ''))}" placeholder="LILA (cm)" class="px-3 py-2 rounded-xl border border-slate-300" />
+          <input name="BB_KG" inputmode="decimal" value="${escapeHtml(mode === 'proses' ? '' : (existing.BB_KG || ''))}" placeholder="BB (kg)" class="px-3 py-2 rounded-xl border border-slate-300" />
+          <input name="TB_CM" inputmode="decimal" value="${escapeHtml(mode === 'proses' ? '' : (existing.TB_CM || ''))}" placeholder="TB/PB (cm)" class="px-3 py-2 rounded-xl border border-slate-300" />
+          <input name="LK_CM" inputmode="decimal" value="${escapeHtml(mode === 'proses' ? '' : (existing.LK_CM || ''))}" placeholder="LK (cm)" class="px-3 py-2 rounded-xl border border-slate-300" />
+          <input name="LILA_CM" inputmode="decimal" value="${escapeHtml(mode === 'proses' ? '' : (existing.LILA_CM || ''))}" placeholder="LILA (cm)" class="px-3 py-2 rounded-xl border border-slate-300" />
         </div>
         <div class="grid grid-cols-2 gap-2">
           <input name="STATUS_GIZI" value="${escapeHtml(mode === 'proses' ? '' : (existing.STATUS_GIZI || ''))}" placeholder="Status Gizi / Ket (N / T)" class="px-3 py-2 rounded-xl border border-slate-300" />
@@ -820,16 +820,16 @@ function openPosyanduFormModal(tabKey, rowId = '', mode = 'tambah') {
             <option value="P" ${existing.JK === 'P' ? 'selected' : ''}>P</option>
           </select>
           <input name="TGL_LAHIR" type="date" value="${escapeHtml(posyanduToDateInput_(existing.TGL_LAHIR))}" class="px-3 py-2 rounded-xl border border-slate-300" />
-          <input name="UMUR_THN" value="${escapeHtml(existing.UMUR_THN || '')}" placeholder="Umur (thn)" class="px-3 py-2 rounded-xl border border-slate-300" />
+          <input name="UMUR_THN" inputmode="numeric" value="${escapeHtml(existing.UMUR_THN || '')}" placeholder="Umur (thn)" class="px-3 py-2 rounded-xl border border-slate-300" />
         </div>
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <input name="BB_KG" value="${escapeHtml(mode === 'proses' ? '' : (existing.BB_KG || ''))}" placeholder="BB (kg)" class="px-3 py-2 rounded-xl border border-slate-300" />
-          <input name="TB_CM" value="${escapeHtml(mode === 'proses' ? '' : (existing.TB_CM || ''))}" placeholder="TB (cm)" class="px-3 py-2 rounded-xl border border-slate-300" />
-          <input name="IMT" value="${escapeHtml(mode === 'proses' ? '' : (existing.IMT || ''))}" placeholder="IMT" class="px-3 py-2 rounded-xl border border-slate-300" />
-          <input name="TD_TENSI" value="${escapeHtml(mode === 'proses' ? '' : (existing.TD_TENSI || ''))}" placeholder="Tensi" class="px-3 py-2 rounded-xl border border-slate-300" />
+          <input name="BB_KG" inputmode="decimal" value="${escapeHtml(mode === 'proses' ? '' : (existing.BB_KG || ''))}" placeholder="BB (kg)" class="px-3 py-2 rounded-xl border border-slate-300" />
+          <input name="TB_CM" inputmode="decimal" value="${escapeHtml(mode === 'proses' ? '' : (existing.TB_CM || ''))}" placeholder="TB (cm)" class="px-3 py-2 rounded-xl border border-slate-300" />
+          <input name="IMT" inputmode="decimal" value="${escapeHtml(mode === 'proses' ? '' : (existing.IMT || ''))}" placeholder="IMT" class="px-3 py-2 rounded-xl border border-slate-300" />
+          <input name="TD_TENSI" inputmode="tel" value="${escapeHtml(mode === 'proses' ? '' : (existing.TD_TENSI || ''))}" placeholder="Tensi" class="px-3 py-2 rounded-xl border border-slate-300" />
         </div>
         <div class="grid grid-cols-3 gap-2">
-          <input name="HB_DARAH" value="${escapeHtml(mode === 'proses' ? '' : (existing.HB_DARAH || ''))}" placeholder="Hb (g/dL)" class="px-3 py-2 rounded-xl border border-slate-300" />
+          <input name="HB_DARAH" inputmode="decimal" value="${escapeHtml(mode === 'proses' ? '' : (existing.HB_DARAH || ''))}" placeholder="Hb (g/dL)" class="px-3 py-2 rounded-xl border border-slate-300" />
           <input name="TTD_REMATRI" value="${escapeHtml(mode === 'proses' ? '' : (existing.TTD_REMATRI || ''))}" placeholder="TTD Rematri" class="px-3 py-2 rounded-xl border border-slate-300" />
           <input name="STATUS_ANEMIA" value="${escapeHtml(mode === 'proses' ? '' : (existing.STATUS_ANEMIA || ''))}" placeholder="Status Anemia" class="px-3 py-2 rounded-xl border border-slate-300" />
         </div>
@@ -840,19 +840,19 @@ function openPosyanduFormModal(tabKey, rowId = '', mode = 'tambah') {
             <option value="L" ${(existing.JK || 'L') === 'L' ? 'selected' : ''}>L</option>
             <option value="P" ${existing.JK === 'P' ? 'selected' : ''}>P</option>
           </select>
-          <input name="UMUR_THN" value="${escapeHtml(existing.UMUR_THN || '')}" placeholder="Umur (thn)" class="px-3 py-2 rounded-xl border border-slate-300" />
-          <input name="BB_KG" value="${escapeHtml(mode === 'proses' ? '' : (existing.BB_KG || ''))}" placeholder="BB (kg)" class="px-3 py-2 rounded-xl border border-slate-300" />
-          <input name="TB_CM" value="${escapeHtml(mode === 'proses' ? '' : (existing.TB_CM || ''))}" placeholder="TB (cm)" class="px-3 py-2 rounded-xl border border-slate-300" />
+          <input name="UMUR_THN" inputmode="numeric" value="${escapeHtml(existing.UMUR_THN || '')}" placeholder="Umur (thn)" class="px-3 py-2 rounded-xl border border-slate-300" />
+          <input name="BB_KG" inputmode="decimal" value="${escapeHtml(mode === 'proses' ? '' : (existing.BB_KG || ''))}" placeholder="BB (kg)" class="px-3 py-2 rounded-xl border border-slate-300" />
+          <input name="TB_CM" inputmode="decimal" value="${escapeHtml(mode === 'proses' ? '' : (existing.TB_CM || ''))}" placeholder="TB (cm)" class="px-3 py-2 rounded-xl border border-slate-300" />
         </div>
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <input name="IMT" value="${escapeHtml(mode === 'proses' ? '' : (existing.IMT || ''))}" placeholder="IMT" class="px-3 py-2 rounded-xl border border-slate-300" />
-          ${tabKey === 'produktif' ? `<input name="LINGKAR_PERUT" value="${escapeHtml(mode === 'proses' ? '' : (existing.LINGKAR_PERUT || ''))}" placeholder="Lingkar Perut (cm)" class="px-3 py-2 rounded-xl border border-slate-300" />` : `<input name="SENAM_LANSIA" value="${escapeHtml(mode === 'proses' ? '' : (existing.SENAM_LANSIA || ''))}" placeholder="Senam Lansia" class="px-3 py-2 rounded-xl border border-slate-300" />`}
-          <input name="TD_TENSI" value="${escapeHtml(mode === 'proses' ? '' : (existing.TD_TENSI || ''))}" placeholder="Tensi (120/80)" class="px-3 py-2 rounded-xl border border-slate-300" />
-          <input name="GULA_DARAH" value="${escapeHtml(mode === 'proses' ? '' : (existing.GULA_DARAH || ''))}" placeholder="Gula Darah" class="px-3 py-2 rounded-xl border border-slate-300" />
+          <input name="IMT" inputmode="decimal" value="${escapeHtml(mode === 'proses' ? '' : (existing.IMT || ''))}" placeholder="IMT" class="px-3 py-2 rounded-xl border border-slate-300" />
+          ${tabKey === 'produktif' ? `<input name="LINGKAR_PERUT" inputmode="decimal" value="${escapeHtml(mode === 'proses' ? '' : (existing.LINGKAR_PERUT || ''))}" placeholder="Lingkar Perut (cm)" class="px-3 py-2 rounded-xl border border-slate-300" />` : `<input name="SENAM_LANSIA" value="${escapeHtml(mode === 'proses' ? '' : (existing.SENAM_LANSIA || ''))}" placeholder="Senam Lansia" class="px-3 py-2 rounded-xl border border-slate-300" />`}
+          <input name="TD_TENSI" inputmode="tel" value="${escapeHtml(mode === 'proses' ? '' : (existing.TD_TENSI || ''))}" placeholder="Tensi (120/80)" class="px-3 py-2 rounded-xl border border-slate-300" />
+          <input name="GULA_DARAH" inputmode="decimal" value="${escapeHtml(mode === 'proses' ? '' : (existing.GULA_DARAH || ''))}" placeholder="Gula Darah" class="px-3 py-2 rounded-xl border border-slate-300" />
         </div>
         <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-          <input name="KOLESTEROL" value="${escapeHtml(mode === 'proses' ? '' : (existing.KOLESTEROL || ''))}" placeholder="Kolesterol" class="px-3 py-2 rounded-xl border border-slate-300" />
-          <input name="ASAM_URAT" value="${escapeHtml(mode === 'proses' ? '' : (existing.ASAM_URAT || ''))}" placeholder="Asam Urat" class="px-3 py-2 rounded-xl border border-slate-300" />
+          <input name="KOLESTEROL" inputmode="decimal" value="${escapeHtml(mode === 'proses' ? '' : (existing.KOLESTEROL || ''))}" placeholder="Kolesterol" class="px-3 py-2 rounded-xl border border-slate-300" />
+          <input name="ASAM_URAT" inputmode="decimal" value="${escapeHtml(mode === 'proses' ? '' : (existing.ASAM_URAT || ''))}" placeholder="Asam Urat" class="px-3 py-2 rounded-xl border border-slate-300" />
           <input name="${tabKey === 'produktif' ? 'SKRINING_JIWA' : 'SKRINING_DEGENERATIF'}" value="${escapeHtml(mode === 'proses' ? '' : (existing.SKRINING_JIWA || existing.SKRINING_DEGENERATIF || ''))}" placeholder="${tabKey === 'produktif' ? 'Skrining Jiwa' : 'Skrining Degeneratif'}" class="px-3 py-2 rounded-xl border border-slate-300" />
         </div>
         <input name="KONSELING" value="${escapeHtml(mode === 'proses' ? '' : (existing.KONSELING || ''))}" placeholder="Konseling" class="w-full px-3 py-2 rounded-xl border border-slate-300" />
@@ -1128,10 +1128,11 @@ async function submitPosyanduArsip(e, tabKey, id) {
 
 /* ===== [SUB-7] LAPORAN & CETAK BLANGKO ILP ===== */
 function renderPosyanduLaporan_(data, posOptions) {
+  const st = window.posyanduState;
   return `
     <div class="bg-white rounded-2xl border border-slate-200 p-5 space-y-4 text-xs">
       <div class="text-sm font-extrabold text-slate-900">Laporan & Cetak Posyandu (Format Blangko ILP)</div>
-      <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         <select id="posLapIdPos" class="px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
           <option value="ALL">Semua Posyandu</option>
           ${posOptions.map(p => `<option value="${escapeHtml(p.ID_POS)}">${escapeHtml(p.NAMA_POS || p.ID_POS)}</option>`).join('')}
@@ -1144,8 +1145,23 @@ function renderPosyanduLaporan_(data, posOptions) {
           <option value="lansia">5. Lansia</option>
           <option value="skrining">6. Deteksi Dini & TBC</option>
         </select>
-        <input id="posLapTanggal" type="date" value="${new Date().toISOString().slice(0, 10)}" class="px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold" />
-        <button type="button" onclick="cetakLaporanPosyandu()" class="px-4 py-2 rounded-xl bg-slate-900 text-white font-bold"><i class="fa-solid fa-print mr-1"></i> Cetak Blangko</button>
+        <select id="posLapModeWaktu" onchange="const isTgl=this.value==='TANGGAL'; document.getElementById('posLapPeriodeWrap').classList.toggle('hidden', isTgl); document.getElementById('posLapTanggalWrap').classList.toggle('hidden', !isTgl);"
+          class="px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold">
+          <option value="PERIODE">Per Bulan / Periode</option>
+          <option value="TANGGAL">Per Tanggal Tertentu</option>
+        </select>
+        <div id="posLapPeriodeWrap">
+          <input id="posLapPeriode" type="month" value="${escapeHtml(st.periode)}" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold" />
+        </div>
+        <div id="posLapTanggalWrap" class="hidden">
+          <input id="posLapTanggal" type="date" value="${new Date().toISOString().slice(0, 10)}" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-slate-50 font-semibold" />
+        </div>
+        <button type="button" onclick="cetakLaporanPosyandu()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold lg:col-span-5 sm:col-span-2">
+          <i class="fa-solid fa-print mr-1"></i> Cetak Blangko Laporan
+        </button>
+      </div>
+      <div class="text-[11px] text-slate-500">
+        * Data diambil dari <strong>POSYANDU_RIWAYAT</strong> sehingga kunjungan yang dicetak benar-benar sesuai <strong>bulan/periode</strong> atau <strong>tanggal pelaksanaan</strong> yang dipilih (aman meski jadwal antar Posyandu berbeda).
       </div>
     </div>
   `;
@@ -1154,15 +1170,87 @@ function renderPosyanduLaporan_(data, posOptions) {
 function cetakLaporanPosyandu() {
   const idPos = document.getElementById('posLapIdPos')?.value || 'ALL';
   const sasaran = document.getElementById('posLapSasaran')?.value || 'balita';
-  const tglRaw = document.getElementById('posLapTanggal')?.value || new Date().toISOString().slice(0, 10);
-  const rows = (getPosyanduData_()[sasaran] || []).filter(r => idPos === 'ALL' || String(r.ID_POS || '').toUpperCase() === idPos.toUpperCase());
+  const modeWaktu = document.getElementById('posLapModeWaktu')?.value || 'PERIODE';
+  const periodeVal = document.getElementById('posLapPeriode')?.value || window.posyanduState.periode;
+  const tglVal = document.getElementById('posLapTanggal')?.value || new Date().toISOString().slice(0, 10);
+
+  const data = getPosyanduData_();
+  const catTarget = sasaran.toUpperCase();
+
+  // Peta JK dari tab sasaran agar kolom JK tetap terisi pada blangko
+  const jkMap = {};
+  (data[sasaran] || []).forEach(r => {
+    const cleanNik = String(r.NIK || '').replace(/^'/, '').trim();
+    if (cleanNik) jkMap[cleanNik] = r.JK || '-';
+  });
+
+  // Ambil & filter dari POSYANDU_RIWAYAT sesuai Posyandu, Kategori, dan Periode/Tanggal
+  const rows = (data.riwayat || []).filter(r => {
+    if (String(r.KATEGORI || '').toUpperCase() !== catTarget) return false;
+    if (idPos !== 'ALL' && String(r.ID_POS || '').toUpperCase() !== idPos.toUpperCase()) return false;
+    const rPeriode = String(r.PERIODE || r.TGL_PERIKSA || '').slice(0, 7);
+    const rTgl = String(r.TGL_PERIKSA || '').slice(0, 10);
+    if (modeWaktu === 'TANGGAL') return rTgl === tglVal;
+    return rPeriode === periodeVal;
+  }).sort((a, b) => String(a.TGL_PERIKSA || '').localeCompare(String(b.TGL_PERIKSA || '')));
+
+  let labelWaktu = `PERIODE : ${periodeVal}`;
+  if (modeWaktu === 'TANGGAL') {
+    const dt = new Date(tglVal + 'T00:00:00');
+    const tglIndo = !isNaN(dt.getTime())
+      ? dt.toLocaleDateString('id-ID', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' })
+      : tglVal;
+    labelWaktu = `HARI / TANGGAL : ${tglIndo}`;
+  }
+
   const win = window.open('', '_blank');
   if (!win) return;
-  win.document.write(`<html><head><title>Laporan Posyandu</title><style>body{font-family:Arial;padding:18px;font-size:11px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #000;padding:4px;text-align:center}td.l{text-align:left}</style></head><body>
-    <h3 style="text-align:center">HASIL PENIMBANGAN/PENGUKURAN/DETEKSI DINI RISIKO</h3>
-    <div><strong>POSYANDU ILP :</strong> ${idPos} &nbsp; | &nbsp; <strong>TANGGAL :</strong> ${tglRaw}</div>
-    <table><thead><tr><th>NO</th><th>NAMA</th><th>JK</th><th>UMUR</th><th>BB</th><th>TB</th><th>LILA</th><th>LK</th><th>LP</th><th>TD</th><th>KET</th></tr></thead>
-    <tbody>${rows.map((r, i) => `<tr><td>${i+1}</td><td class="l">${r.NAMA||'-'}</td><td>${r.JK||'-'}</td><td>${r.UMUR_BLN?r.UMUR_BLN+' bln':(r.UMUR_THN?r.UMUR_THN+' th':'')}</td><td>${r.BB_KG||'-'}</td><td>${r.TB_CM||'-'}</td><td>${r.LILA_CM||'-'}</td><td>${r.LK_CM||'-'}</td><td>${r.LINGKAR_PERUT||'-'}</td><td>${r.TD_TENSI||'-'}</td><td>${r.STATUS_GIZI||'-'}</td></tr>`).join('')}</tbody></table>
+  win.document.write(`<html><head><title>Laporan Posyandu</title><style>
+    body{font-family:Arial,sans-serif;padding:18px;font-size:10px;color:#000}
+    table{width:100%;border-collapse:collapse;margin-top:10px}
+    th,td{border:1px solid #000;padding:4px 3px;text-align:center;vertical-align:middle}
+    th{font-size:9px;line-height:1.25;background:#f8fafc}
+    td.l{text-align:left;padding-left:6px}
+  </style></head><body>
+    <h3 style="text-align:center;margin:2px 0;font-size:13px;">HASIL PENIMBANGAN/PENGUKURAN/DETEKSI DINI RISIKO</h3>
+    <div style="text-align:center;margin-bottom:8px;font-size:10px;"><strong>SASARAN :</strong> ${catTarget} &nbsp; | &nbsp; <strong>POSYANDU ILP :</strong> ${escapeHtml(idPos)} &nbsp; | &nbsp; <strong>${escapeHtml(labelWaktu)}</strong></div>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:4%;">NO</th>
+          <th style="width:23%;">NAMA</th>
+          <th style="width:4%;">JK</th>
+          <th style="width:7%;">UMUR</th>
+          <th style="width:7%;">BERAT<br>BADAN<br>(kg)</th>
+          <th style="width:7%;">TINGGI<br>BADAN<br>(cm)</th>
+          <th style="width:8%;">LINGKAR<br>LENGAN ATAS<br>(cm)</th>
+          <th style="width:7%;">LINGKAR<br>KEPALA<br>(cm)</th>
+          <th style="width:7%;">LINGKAR<br>PERUT<br>(cm)</th>
+          <th style="width:8%;">TEKANAN<br>DARAH<br>(mmHg)</th>
+          <th style="width:18%;">KETERANGAN</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rows.length === 0
+          ? `<tr><td colspan="11" style="padding:14px;color:#666;">Tidak ada data kunjungan pada filter ${escapeHtml(labelWaktu)}.</td></tr>`
+          : rows.map((r, i) => {
+              const cleanNik = String(r.NIK || '').replace(/^'/, '').trim();
+              return `<tr>
+                <td>${i + 1}</td>
+                <td class="l">${escapeHtml(r.NAMA || '-')}</td>
+                <td>${escapeHtml(jkMap[cleanNik] || '-')}</td>
+                <td>${escapeHtml(r.UMUR || '-')}</td>
+                <td>${escapeHtml(r.BB_KG || '-')}</td>
+                <td>${escapeHtml(r.TB_CM || '-')}</td>
+                <td>${escapeHtml(r.LILA_CM || '-')}</td>
+                <td>${escapeHtml(r.LK_CM || '-')}</td>
+                <td>${escapeHtml(r.LINGKAR_PERUT || '-')}</td>
+                <td>${escapeHtml(r.TD_TENSI || '-')}</td>
+                <td class="l">${escapeHtml([r.STATUS_GIZI_HASIL, r.IMUNISASI_TINDAK, r.CATATAN].filter(Boolean).join(' • ') || '-')}</td>
+              </tr>`;
+            }).join('')}
+      </tbody>
+    </table>
     <script>window.print();<\/script></body></html>`);
   win.document.close();
 }

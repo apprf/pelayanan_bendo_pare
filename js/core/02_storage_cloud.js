@@ -1222,8 +1222,19 @@
       await quickSyncFromGasBackend(false);
 
       // Muat modul sesuai hak akses
-      if (butuhPenduduk && (!Array.isArray(appData.pendudukAktif) || appData.pendudukAktif.length === 0)) {
-        await loadFromGasBackend(false);
+      if (butuhPenduduk) {
+        if (!Array.isArray(appData.pendudukAktif) || appData.pendudukAktif.length === 0) {
+          // Cache kosong (perangkat baru): tarik langsung
+          await loadFromGasBackend(false);
+        } else {
+          // Cache sudah ada (perangkat lama): tetap tampil cepat dari cache,
+          // lalu segarkan data penduduk penuh di belakang layar agar selalu sama dengan Google Sheets
+          setTimeout(() => {
+            if (!document.hidden && typeof syncStatus !== 'undefined' && syncStatus.state !== 'syncing') {
+              loadFromGasBackend(false);
+            }
+          }, 1500);
+        }
       }
       if (butuhPbb && typeof pbbFetchCloud === 'function') {
         pbbFetchCloud().catch(() => {});
